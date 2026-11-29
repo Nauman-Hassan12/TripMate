@@ -1,46 +1,21 @@
-
 # TripMate
 
-TripMate is a Flutter-based travel planning and expense management application designed to simplify trip organization.
+TripMate is an offline-first Flutter travel planning and expense management app.
 
-## Features
+## Initial UI milestone
+- Dashboard with trip budget and spending overview
+- Sample trips and budget progress indicators
+- Create-trip dialog (name, destination, budget)
+- Home, Trips, Expenses and Profile navigation scaffold
+- Quick-tool placeholders for future fuel, packing and group expense modules
 
-- Trip creation and management
-- Day-wise itinerary scheduling
-- Travel budget tracking
-- Group expense splitting
-- Fuel cost estimation
-- Packing checklist management
-- Saved places and trip information
-- Trip expense summaries
+## Stack
+Flutter, Dart, Material 3
 
-## Technology Stack
+## Run
+```bash
+flutter pub get
+flutter run
+```
 
-- Flutter
-- Dart
-- SQLite
-- Provider
-
-## Project Status
-
-Currently under development as a Flutter mobile application project.
-
-## Getting Started
-
-1. Clone this repository.
-2. Open the project in VS Code or Android Studio.
-3. Install dependencies:
-
-   ```bash
-   flutter pub get
-   ```
-
-4. Run the application:
-
-   ```bash
-   flutter run
-   ```
-
----
-
-Developed as a Flutter application project.
+This is the initial UI milestone. Trip data is currently in-memory and resets when the app restarts. Persistence and functional expense, itinerary and packing modules will be added in subsequent commits.
