@@ -1,21 +1,17 @@
 # TripMate
 
-TripMate is an offline-first Flutter travel planning and expense management app.
+Offline-first Flutter travel planning app.
 
-## Initial UI milestone
-- Dashboard with trip budget and spending overview
-- Sample trips and budget progress indicators
-- Create-trip dialog (name, destination, budget)
-- Home, Trips, Expenses and Profile navigation scaffold
-- Quick-tool placeholders for future fuel, packing and group expense modules
+## Milestone 2: persistent trip management
+- Create trips (name, destination, dates and budget)
+- Persist trip records locally using SQLite
+- View saved trips on dashboard
+- Edit and delete trips
+- Dashboard trip count and combined budget
 
 ## Stack
-Flutter, Dart, Material 3
+Flutter, Dart, Material 3, SQLite (sqflite)
 
-## Run
-```bash
-flutter pub get
-flutter run
-```
+Run `flutter pub get`, then `flutter run`.
 
-This is the initial UI milestone. Trip data is currently in-memory and resets when the app restarts. Persistence and functional expense, itinerary and packing modules will be added in subsequent commits.
+Itinerary, expenses, packing and other modules are planned for subsequent milestones.
