@@ -65,7 +65,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     decoration: const InputDecoration(labelText: 'Amount (PKR)')),
                 DropdownButtonFormField<String>(
-                  value: category,
+                  initialValue: category,
                   decoration: const InputDecoration(labelText: 'Category'),
                   items: ['Food', 'Transport', 'Accommodation', 'Shopping',
                     'Activities', 'Other'].map((v) =>
