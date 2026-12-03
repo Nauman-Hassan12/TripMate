@@ -21,6 +21,20 @@ String formatTripDate(String stored) {
   return date == null ? stored : DateFormat('d MMM yyyy').format(date);
 }
 
+/// Orders itinerary day labels by their number, so "Day 2" comes before
+/// "Day 10" (plain text sorting would put "Day 10" first). Labels without
+/// a number are compared as text and placed after numbered days.
+int compareDayLabels(String a, String b) {
+  final numA = int.tryParse(RegExp(r'\d+').firstMatch(a)?.group(0) ?? '');
+  final numB = int.tryParse(RegExp(r'\d+').firstMatch(b)?.group(0) ?? '');
+  if (numA != null && numB != null && numA != numB) {
+    return numA.compareTo(numB);
+  }
+  if (numA != null && numB == null) return -1;
+  if (numA == null && numB != null) return 1;
+  return a.toLowerCase().compareTo(b.toLowerCase());
+}
+
 String? validateRequired(String? value, String fieldName) =>
     (value == null || value.trim().isEmpty) ? 'Enter $fieldName' : null;
 

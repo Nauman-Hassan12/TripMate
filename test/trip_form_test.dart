@@ -82,6 +82,12 @@ void main() {
       expect(parseBudget('25,000'), 25000);
     });
 
+    test('itinerary days sort by number, not as text', () {
+      final days = ['Day 10', 'Arrival', 'Day 2', 'day 1', 'Day 2'];
+      days.sort(compareDayLabels);
+      expect(days, ['day 1', 'Day 2', 'Day 2', 'Day 10', 'Arrival']);
+    });
+
     test('end date cannot be before start date', () {
       final start = DateTime(2026, 12, 10);
       expect(validateEndDate(start, null), 'Pick an end date');
