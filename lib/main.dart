@@ -4,6 +4,8 @@ import 'database/trip_database.dart';
 import 'models/trip.dart';
 import 'screens/expenses_screen.dart';
 import 'screens/itinerary_screen.dart';
+import 'screens/trip_form_dialog.dart';
+import 'utils/trip_helpers.dart';
 
 void main() => runApp(const TripMate());
 
@@ -12,14 +14,14 @@ class TripMate extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-        debugShowCheckedModeBanner: false,
-        title: 'TripMate',
-        theme: ThemeData(
-          useMaterial3: true,
-          colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff176b5b)),
-        ),
-        home: const TripsHome(),
-      );
+    debugShowCheckedModeBanner: false,
+    title: 'TripMate',
+    theme: ThemeData(
+      useMaterial3: true,
+      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff176b5b)),
+    ),
+    home: const TripsHome(),
+  );
 }
 
 class TripsHome extends StatefulWidget {
@@ -32,6 +34,7 @@ class TripsHome extends StatefulWidget {
 class _TripsHomeState extends State<TripsHome> {
   List<Trip> trips = [];
   bool busy = true;
+  String? loadError;
 
   @override
   void initState() {
@@ -40,145 +43,138 @@ class _TripsHomeState extends State<TripsHome> {
   }
 
   Future<void> load() async {
-    final result = await TripDatabase.instance.getTrips();
-    if (!mounted) return;
-    setState(() {
-      trips = result;
-      busy = false;
-    });
+    try {
+      final result = await TripDatabase.instance.getTrips();
+      if (!mounted) return;
+      setState(() {
+        trips = result;
+        busy = false;
+        loadError = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        busy = false;
+        loadError = 'Could not load trips.\n$e';
+      });
+    }
   }
 
-  String money(double x) => x
-      .toStringAsFixed(0)
-      .replaceAllMapped(RegExp(r'(?<=\d)(?=(\d{3})+$)'), (m) => ',');
+  void showMessage(String text) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+  }
 
-  Future<void> form([Trip? t]) async {
-    final name = TextEditingController(text: t?.name ?? '');
-    final destination = TextEditingController(text: t?.destination ?? '');
-    final start = TextEditingController(text: t?.startDate ?? '');
-    final end = TextEditingController(text: t?.endDate ?? '');
-    final budget = TextEditingController(text: t?.budget.toString() ?? '');
+  Future<void> openTripForm([Trip? existing]) async {
+    final trip = await showDialog<Trip>(
+      context: context,
+      builder: (_) => TripFormDialog(trip: existing),
+    );
+    if (trip == null) return;
+    try {
+      if (existing == null) {
+        await TripDatabase.instance.add(trip);
+      } else {
+        await TripDatabase.instance.update(trip);
+      }
+      await load();
+      if (!mounted) return;
+      showMessage(existing == null ? 'Trip created' : 'Trip updated');
+    } catch (e) {
+      if (!mounted) return;
+      showMessage('Could not save trip: $e');
+    }
+  }
 
-    final ok = await showDialog<bool>(
+  Future<void> confirmDelete(Trip t) async {
+    if (t.id == null) return;
+    final yes = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: Text(t == null ? 'New trip' : 'Edit trip'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                  controller: name,
-                  decoration: const InputDecoration(labelText: 'Name')),
-              TextField(
-                  controller: destination,
-                  decoration: const InputDecoration(labelText: 'Destination')),
-              TextField(
-                  controller: start,
-                  decoration: const InputDecoration(labelText: 'Start date')),
-              TextField(
-                  controller: end,
-                  decoration: const InputDecoration(labelText: 'End date')),
-              TextField(
-                  controller: budget,
-                  keyboardType: TextInputType.number,
-                  decoration:
-                      const InputDecoration(labelText: 'Budget (PKR)')),
-            ],
-          ),
+        title: Text('Delete "${t.name}"?'),
+        content: const Text(
+          'This also deletes all of its itinerary activities and expenses. '
+          'This cannot be undone.',
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(c, false),
-              child: const Text('Cancel')),
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
-              onPressed: () => Navigator.pop(c, true),
-              child: const Text('Save')),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(c).colorScheme.error,
+            ),
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('Delete'),
+          ),
         ],
       ),
     );
-
-    if (ok == true) {
-      final value = double.tryParse(budget.text);
-      if (name.text.trim().isNotEmpty &&
-          destination.text.trim().isNotEmpty &&
-          value != null &&
-          value >= 0) {
-        final trip = Trip(
-          id: t?.id,
-          name: name.text.trim(),
-          destination: destination.text.trim(),
-          startDate: start.text.trim().isEmpty ? 'Not set' : start.text.trim(),
-          endDate: end.text.trim().isEmpty ? 'Not set' : end.text.trim(),
-          budget: value,
-        );
-        if (t == null) {
-          await TripDatabase.instance.add(trip);
-        } else {
-          await TripDatabase.instance.update(trip);
-        }
-        await load();
-      }
+    if (yes != true) return;
+    try {
+      await TripDatabase.instance.delete(t.id!);
+      await load();
+      if (!mounted) return;
+      showMessage('Trip deleted');
+    } catch (e) {
+      if (!mounted) return;
+      showMessage('Could not delete trip: $e');
     }
-
-    for (final c in [name, destination, start, end, budget]) {
-      c.dispose();
-    }
-  }
-
-  Future<void> delete(Trip t) async {
-    if (t.id == null) return;
-    await TripDatabase.instance.delete(t.id!);
-    await load();
   }
 
   Widget tripCard(Trip t) => Card(
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    child: Padding(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            t.name,
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          ),
+          Text(t.destination),
+          Text('${formatTripDate(t.startDate)} – ${formatTripDate(t.endDate)}'),
+          Text('Budget: PKR ${formatMoney(t.budget)}'),
+          Row(
             children: [
-              Text(t.name,
-                  style: const TextStyle(
-                      fontSize: 18, fontWeight: FontWeight.bold)),
-              Text(t.destination),
-              Text('${t.startDate} – ${t.endDate}'),
-              Text('Budget: PKR ${money(t.budget)}'),
-              Row(
-                children: [
-                  TextButton(
-                      onPressed: () => form(t), child: const Text('Edit')),
-                  TextButton(
-                      onPressed: () => delete(t), child: const Text('Delete')),
-                  const Spacer(),
-                  FilledButton.tonal(
-                    onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => ItineraryScreen(trip: t)),
+              TextButton(
+                onPressed: () => openTripForm(t),
+                child: const Text('Edit'),
+              ),
+              TextButton(
+                onPressed: () => confirmDelete(t),
+                child: const Text('Delete'),
+              ),
+              const Spacer(),
+              FilledButton.tonal(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => ItineraryScreen(trip: t)),
+                ),
+                child: const Text('Itinerary'),
+              ),
+              const SizedBox(width: 8),
+              FilledButton.tonal(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => ExpensesScreen(
+                      tripId: t.id!,
+                      tripName: t.name,
+                      tripBudget: t.budget,
                     ),
-                    child: const Text('Itinerary'),
                   ),
-                  const SizedBox(width: 8),
-                  FilledButton.tonal(
-                    onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => ExpensesScreen(
-                          tripId: t.id!,
-                          tripName: t.name,
-                          tripBudget: t.budget,
-                        ),
-                      ),
-                    ),
-                    child: const Text('Expenses'),
-                  ),
-                ],
+                ),
+                child: const Text('Expenses'),
               ),
             ],
           ),
-        ),
-      );
+        ],
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -186,12 +182,14 @@ class _TripsHomeState extends State<TripsHome> {
     return Scaffold(
       appBar: AppBar(title: const Text('TripMate')),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => form(),
+        onPressed: () => openTripForm(),
         icon: const Icon(Icons.add),
         label: const Text('New trip'),
       ),
       body: busy
           ? const Center(child: CircularProgressIndicator())
+          : loadError != null
+          ? errorView()
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
@@ -202,17 +200,52 @@ class _TripsHomeState extends State<TripsHome> {
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
-                    'Trips: ${trips.length}\nCombined budget: PKR ${money(totalBudget)}',
+                    'Trips: ${trips.length}\nCombined budget: PKR ${formatMoney(totalBudget)}',
                     style: const TextStyle(color: Colors.white, fontSize: 18),
                   ),
                 ),
                 const SizedBox(height: 16),
-                if (trips.isEmpty)
-                  const Text('Create a trip to get started.')
-                else
-                  ...trips.map(tripCard),
+                if (trips.isEmpty) emptyView() else ...trips.map(tripCard),
               ],
             ),
     );
   }
+
+  Widget emptyView() => const Padding(
+    padding: EdgeInsets.symmetric(vertical: 48),
+    child: Column(
+      children: [
+        Icon(Icons.luggage_outlined, size: 64, color: Colors.grey),
+        SizedBox(height: 12),
+        Text('No trips yet', style: TextStyle(fontSize: 18)),
+        SizedBox(height: 4),
+        Text(
+          'Tap "New trip" to plan your first trip.',
+          style: TextStyle(color: Colors.grey),
+        ),
+      ],
+    ),
+  );
+
+  Widget errorView() => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.error_outline, size: 48, color: Colors.red),
+          const SizedBox(height: 12),
+          Text(loadError!, textAlign: TextAlign.center),
+          const SizedBox(height: 12),
+          FilledButton(
+            onPressed: () {
+              setState(() => busy = true);
+              load();
+            },
+            child: const Text('Retry'),
+          ),
+        ],
+      ),
+    ),
+  );
 }
