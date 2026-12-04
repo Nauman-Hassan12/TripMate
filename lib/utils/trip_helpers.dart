@@ -39,16 +39,24 @@ String? validateRequired(String? value, String fieldName) =>
     (value == null || value.trim().isEmpty) ? 'Enter $fieldName' : null;
 
 /// Accepts plain numbers and numbers with commas, e.g. "25,000".
-double? parseBudget(String text) {
+double? parseAmount(String text) {
   final value = double.tryParse(text.trim().replaceAll(',', ''));
   return (value == null || !value.isFinite) ? null : value;
 }
 
 String? validateBudget(String? text) {
   if (text == null || text.trim().isEmpty) return 'Enter a budget';
-  final value = parseBudget(text);
+  final value = parseAmount(text);
   if (value == null) return 'Enter a valid number';
   if (value < 0) return 'Budget cannot be negative';
+  return null;
+}
+
+String? validateExpenseAmount(String? text) {
+  if (text == null || text.trim().isEmpty) return 'Enter an amount';
+  final value = parseAmount(text);
+  if (value == null) return 'Enter a valid number';
+  if (value <= 0) return 'Amount must be greater than 0';
   return null;
 }
 

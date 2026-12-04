@@ -79,13 +79,22 @@ void main() {
       expect(validateBudget('-5'), 'Budget cannot be negative');
       expect(validateBudget('0'), isNull);
       expect(validateBudget('25,000'), isNull);
-      expect(parseBudget('25,000'), 25000);
+      expect(parseAmount('25,000'), 25000);
     });
 
     test('itinerary days sort by number, not as text', () {
       final days = ['Day 10', 'Arrival', 'Day 2', 'day 1', 'Day 2'];
       days.sort(compareDayLabels);
       expect(days, ['day 1', 'Day 2', 'Day 2', 'Day 10', 'Arrival']);
+    });
+
+    test('expense amount must be a number above zero', () {
+      expect(validateExpenseAmount(''), 'Enter an amount');
+      expect(validateExpenseAmount('abc'), 'Enter a valid number');
+      expect(validateExpenseAmount('0'), 'Amount must be greater than 0');
+      expect(validateExpenseAmount('-20'), 'Amount must be greater than 0');
+      expect(validateExpenseAmount('1,500'), isNull);
+      expect(validateExpenseAmount('850.50'), isNull);
     });
 
     test('end date cannot be before start date', () {

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../database/trip_database.dart';
 import '../models/expense.dart';
+import '../utils/trip_helpers.dart';
 
 class ExpensesScreen extends StatefulWidget {
   final int tripId;
@@ -24,8 +25,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   List<Expense> expenses = [];
   bool loading = true;
 
-  double get totalSpent =>
-      expenses.fold(0, (sum, item) => sum + item.amount);
+  double get totalSpent => expenses.fold(0, (sum, item) => sum + item.amount);
 
   @override
   void initState() {
@@ -45,71 +45,117 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   Future<void> showExpenseForm({Expense? expense}) async {
     final title = TextEditingController(text: expense?.title ?? '');
     final amount = TextEditingController(
-        text: expense == null ? '' : expense.amount.toString());
+      text: expense == null ? '' : _amountText(expense.amount),
+    );
     final notes = TextEditingController(text: expense?.notes ?? '');
+    final formKey = GlobalKey<FormState>();
     String category = expense?.category ?? 'Food';
-    DateTime date = expense == null ? DateTime.now() : DateTime.parse(expense.date);
+    DateTime date =
+        (expense == null ? null : parseStorageDate(expense.date)) ??
+        DateTime.now();
 
     final saved = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
           title: Text(expense == null ? 'Add expense' : 'Edit expense'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(controller: title,
-                    decoration: const InputDecoration(labelText: 'Title')),
-                TextField(controller: amount,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(labelText: 'Amount (PKR)')),
-                DropdownButtonFormField<String>(
-                  initialValue: category,
-                  decoration: const InputDecoration(labelText: 'Category'),
-                  items: ['Food', 'Transport', 'Accommodation', 'Shopping',
-                    'Activities', 'Other'].map((v) =>
-                      DropdownMenuItem(value: v, child: Text(v))).toList(),
-                  onChanged: (v) { if (v != null) setDialogState(() => category = v); },
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Date'),
-                  subtitle: Text(date.toIso8601String().substring(0, 10)),
-                  onTap: () async {
-                    final picked = await showDatePicker(
-                      context: context, initialDate: date,
-                      firstDate: DateTime(2000), lastDate: DateTime(2100));
-                    if (picked != null) setDialogState(() => date = picked);
-                  },
-                ),
-                TextField(controller: notes,
-                    decoration: const InputDecoration(labelText: 'Notes (optional)')),
-              ],
+          content: Form(
+            key: formKey,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextFormField(
+                    controller: title,
+                    decoration: const InputDecoration(labelText: 'Title'),
+                    validator: (v) => validateRequired(v, 'a title'),
+                  ),
+                  TextFormField(
+                    controller: amount,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'Amount',
+                      prefixText: 'PKR ',
+                    ),
+                    validator: validateExpenseAmount,
+                  ),
+                  DropdownButtonFormField<String>(
+                    initialValue: category,
+                    decoration: const InputDecoration(labelText: 'Category'),
+                    items:
+                        [
+                              'Food',
+                              'Transport',
+                              'Accommodation',
+                              'Shopping',
+                              'Activities',
+                              'Other',
+                            ]
+                            .map(
+                              (v) => DropdownMenuItem(value: v, child: Text(v)),
+                            )
+                            .toList(),
+                    onChanged: (v) {
+                      if (v != null) setDialogState(() => category = v);
+                    },
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Date'),
+                    subtitle: Text(formatTripDate(toStorageDate(date))),
+                    trailing: const Icon(Icons.calendar_today),
+                    onTap: () async {
+                      final picked = await showDatePicker(
+                        context: context,
+                        initialDate: date,
+                        firstDate: DateTime(2000),
+                        lastDate: DateTime(2100),
+                      );
+                      if (picked != null) setDialogState(() => date = picked);
+                    },
+                  ),
+                  TextFormField(
+                    controller: notes,
+                    decoration: const InputDecoration(
+                      labelText: 'Notes (optional)',
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogContext, false),
-                child: const Text('Cancel')),
-            ElevatedButton(
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
               onPressed: () async {
-                final parsedAmount = double.tryParse(amount.text.trim());
-                if (title.text.trim().isEmpty || parsedAmount == null || parsedAmount <= 0) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Enter a title and valid amount.')));
-                  return;
-                }
-                final dateText = date.toIso8601String().substring(0, 10);
+                if (!formKey.currentState!.validate()) return;
                 final item = Expense(
-                  id: expense?.id, tripId: widget.tripId,
-                  title: title.text.trim(), amount: parsedAmount,
-                  category: category, date: dateText, notes: notes.text.trim());
-                if (expense == null) {
-                  await db.addExpense(item);
-                } else {
-                  await db.updateExpense(item);
+                  id: expense?.id,
+                  tripId: widget.tripId,
+                  title: title.text.trim(),
+                  amount: parseAmount(amount.text)!,
+                  category: category,
+                  date: toStorageDate(date),
+                  notes: notes.text.trim(),
+                );
+                try {
+                  if (expense == null) {
+                    await db.addExpense(item);
+                  } else {
+                    await db.updateExpense(item);
+                  }
+                  if (dialogContext.mounted) Navigator.pop(dialogContext, true);
+                } catch (e) {
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Could not save expense: $e')),
+                  );
                 }
-                if (dialogContext.mounted) Navigator.pop(dialogContext, true);
               },
               child: const Text('Save'),
             ),
@@ -131,10 +177,14 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
         title: const Text('Delete expense?'),
         content: Text('Delete "${expense.title}"?'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(context, true),
-              child: const Text('Delete')),
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
         ],
       ),
     );
@@ -144,7 +194,13 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     }
   }
 
-  String money(double value) => 'Rs. ${value.toStringAsFixed(2)}';
+  /// Same "PKR 25,000" style as the trip cards. Paisa are rounded for display
+  /// only; the exact amount stays in the database.
+  String money(double value) => 'PKR ${formatMoney(value)}';
+
+  /// Shows 850.0 as "850" in the edit form, but keeps real decimals (850.5).
+  String _amountText(double value) =>
+      value == value.roundToDouble() ? value.toStringAsFixed(0) : '$value';
 
   @override
   Widget build(BuildContext context) {
@@ -156,74 +212,123 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
         icon: const Icon(Icons.add),
         label: const Text('Add expense'),
       ),
-      body: loading ? const Center(child: CircularProgressIndicator())
-          : Column(children: [
-              Card(
-                margin: const EdgeInsets.all(12),
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('Trip budget summary',
-                          style: TextStyle(fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 10),
-                      _summary('Trip budget', money(widget.tripBudget)),
-                      _summary('Total spent', money(totalSpent)),
-                      _summary('Remaining', money(remaining),
-                          color: remaining < 0 ? Colors.red : Colors.green),
-                      const SizedBox(height: 8),
-                      LinearProgressIndicator(
-                        value: widget.tripBudget <= 0 ? 0 :
-                          (totalSpent / widget.tripBudget).clamp(0.0, 1.0)),
-                      if (remaining < 0)
-                        const Text('You are over your trip budget.',
-                            style: TextStyle(color: Colors.red)),
-                    ],
+      body: loading
+          ? const Center(child: CircularProgressIndicator())
+          : Column(
+              children: [
+                Card(
+                  margin: const EdgeInsets.all(12),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Trip budget summary',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 10),
+                        _summary('Trip budget', money(widget.tripBudget)),
+                        _summary('Total spent', money(totalSpent)),
+                        _summary(
+                          'Remaining',
+                          money(remaining),
+                          color: remaining < 0 ? Colors.red : Colors.green,
+                        ),
+                        const SizedBox(height: 8),
+                        LinearProgressIndicator(
+                          value: widget.tripBudget <= 0
+                              ? 0
+                              : (totalSpent / widget.tripBudget).clamp(
+                                  0.0,
+                                  1.0,
+                                ),
+                        ),
+                        if (remaining < 0)
+                          const Text(
+                            'You are over your trip budget.',
+                            style: TextStyle(color: Colors.red),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              Expanded(
-                child: expenses.isEmpty
-                  ? const Center(child: Text('No expenses yet. Tap Add expense.'))
-                  : ListView.builder(
-                      padding: const EdgeInsets.only(bottom: 88),
-                      itemCount: expenses.length,
-                      itemBuilder: (context, index) {
-                        final item = expenses[index];
-                        return Card(
-                          margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                          child: ListTile(
-                            title: Text(item.title),
-                            subtitle: Text('${item.category} • ${item.date}'
-                                '${item.notes.isEmpty ? '' : '\n${item.notes}'}'),
-                            leading: const CircleAvatar(child: Icon(Icons.receipt_long)),
-                            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                              Text(money(item.amount),
-                                  style: const TextStyle(fontWeight: FontWeight.bold)),
-                              PopupMenuButton<String>(
-                                onSelected: (value) {
-                                  if (value == 'edit') showExpenseForm(expense: item);
-                                  if (value == 'delete') deleteExpense(item);
-                                },
-                                itemBuilder: (context) => const [
-                                  PopupMenuItem(value: 'edit', child: Text('Edit')),
-                                  PopupMenuItem(value: 'delete', child: Text('Delete')),
-                                ],
+                Expanded(
+                  child: expenses.isEmpty
+                      ? const Center(
+                          child: Text('No expenses yet. Tap Add expense.'),
+                        )
+                      : ListView.builder(
+                          padding: const EdgeInsets.only(bottom: 88),
+                          itemCount: expenses.length,
+                          itemBuilder: (context, index) {
+                            final item = expenses[index];
+                            return Card(
+                              margin: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 4,
                               ),
-                            ]),
-                          ),
-                        );
-                      },
-                    ),
-              ),
-            ]),
+                              child: ListTile(
+                                title: Text(item.title),
+                                subtitle: Text(
+                                  '${item.category} • ${formatTripDate(item.date)}'
+                                  '${item.notes.isEmpty ? '' : '\n${item.notes}'}',
+                                ),
+                                leading: const CircleAvatar(
+                                  child: Icon(Icons.receipt_long),
+                                ),
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      money(item.amount),
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    PopupMenuButton<String>(
+                                      onSelected: (value) {
+                                        if (value == 'edit') {
+                                          showExpenseForm(expense: item);
+                                        }
+                                        if (value == 'delete') {
+                                          deleteExpense(item);
+                                        }
+                                      },
+                                      itemBuilder: (context) => const [
+                                        PopupMenuItem(
+                                          value: 'edit',
+                                          child: Text('Edit'),
+                                        ),
+                                        PopupMenuItem(
+                                          value: 'delete',
+                                          child: Text('Delete'),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
     );
   }
 
   Widget _summary(String label, String value, {Color? color}) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 3),
-    child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [Text(label), Text(value,
-        style: TextStyle(fontWeight: FontWeight.w600, color: color))]),
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(label),
+        Text(
+          value,
+          style: TextStyle(fontWeight: FontWeight.w600, color: color),
+        ),
+      ],
+    ),
   );
 }

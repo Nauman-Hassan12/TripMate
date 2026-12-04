@@ -81,7 +81,7 @@ class _TripFormDialogState extends State<TripFormDialog> {
         destination: _destination.text.trim(),
         startDate: toStorageDate(_start!),
         endDate: toStorageDate(_end!),
-        budget: parseBudget(_budget.text)!,
+        budget: parseAmount(_budget.text)!,
       ),
     );
   }
