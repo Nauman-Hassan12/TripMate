@@ -1,9 +1,45 @@
 import 'package:intl/intl.dart';
 
-/// Formats a PKR amount with thousands separators, e.g. 25000 -> "25,000".
-String formatMoney(double amount) => amount
-    .toStringAsFixed(0)
-    .replaceAllMapped(RegExp(r'(?<=\d)(?=(\d{3})+$)'), (m) => ',');
+/// Formats a PKR amount with thousands separators: 25000 -> "25,000",
+/// 850.5 -> "850.50". Whole amounts show no decimals.
+String formatMoney(double amount) {
+  final whole = amount == amount.roundToDouble();
+  return NumberFormat(whole ? '#,##0' : '#,##0.00', 'en_US').format(amount);
+}
+
+/// Text for an amount inside an edit field: 850.0 -> "850", 850.5 -> "850.5".
+String amountInputText(double amount) => amount == amount.roundToDouble()
+    ? amount.toStringAsFixed(0)
+    : amount.toString();
+
+/// Itinerary times are stored as 24-hour "HH:mm" text (e.g. "09:30") so they
+/// sort correctly. Older entries may contain free text; those return null.
+int? timeToMinutes(String text) {
+  final m = RegExp(r'^(\d{2}):(\d{2})$').firstMatch(text);
+  if (m == null) return null;
+  final h = int.parse(m.group(1)!), min = int.parse(m.group(2)!);
+  return (h < 24 && min < 60) ? h * 60 + min : null;
+}
+
+String toStorageTime(int hour, int minute) =>
+    '${hour.toString().padLeft(2, '0')}:${minute.toString().padLeft(2, '0')}';
+
+/// "14:05" -> "2:05 PM"; empty or older free text is returned unchanged.
+String formatActivityTime(String stored) {
+  final minutes = timeToMinutes(stored);
+  if (minutes == null) return stored;
+  return DateFormat('h:mm a').format(DateTime(2000, 1, 1, 0, minutes));
+}
+
+/// Activities without a time come first in their day, then by time of day.
+int compareActivityTimes(String a, String b) {
+  if (a.isEmpty || b.isEmpty) return a.isEmpty ? (b.isEmpty ? 0 : -1) : 1;
+  final ma = timeToMinutes(a), mb = timeToMinutes(b);
+  if (ma != null && mb != null) return ma.compareTo(mb);
+  if (ma != null) return -1;
+  if (mb != null) return 1;
+  return a.compareTo(b);
+}
 
 /// Trip dates are stored as "yyyy-MM-dd" text in SQLite.
 String toStorageDate(DateTime date) => DateFormat('yyyy-MM-dd').format(date);

@@ -13,10 +13,21 @@ class TripDatabase {
   static final instance = TripDatabase._();
   static Database? _db;
 
+  static Future<Database>? _opening;
+
+  /// Opens the database once. If several screens ask at the same moment,
+  /// they all wait for the same open instead of opening it twice.
   Future<Database> get database async {
     if (_db != null) return _db!;
-    final dir = await getDatabasesPath();
-    _db = await openAt(join(dir, 'tripmate.db'));
+    _opening ??= getDatabasesPath().then(
+      (dir) => openAt(join(dir, 'tripmate.db')),
+    );
+    try {
+      _db = await _opening!;
+    } catch (_) {
+      _opening = null; // allow a retry after a failed open
+      rethrow;
+    }
     return _db!;
   }
 

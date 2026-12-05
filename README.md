@@ -1,53 +1,72 @@
-# TripMate — Current Project Review (Milestone 4)
+# TripMate
 
-## What this project is
-TripMate is a Flutter/Dart travel-planning and expense-tracking app. It uses SQLite (`sqflite`) for local persistence and is intended to work offline on supported mobile platforms.
+TripMate is a Flutter/Dart mobile app for planning trips and tracking trip expenses in PKR. All data is stored on the phone with SQLite (`sqflite`), so it works offline. No account, server or internet connection is needed.
 
-## What is implemented in this archive
-1. **Trip management (Milestone 2):** create, view, edit, and delete trips; each trip stores name, destination, start/end dates, and budget.
-2. **Itinerary (Milestone 3):** add, edit, view, and delete activities attached to a trip, with day, optional time, title, and notes.
-3. **Expense management (Milestone 4):** add, edit, view, and delete expenses attached to a trip; each expense stores title, amount in PKR, category, date, and optional notes. The screen calculates total spent, remaining budget, progress, and over-budget warning.
-4. **Navigation:** each trip card now opens both its itinerary and expense screens.
+## Features (implemented)
 
-## Database and migration
-- Database file: `tripmate.db`
-- Schema version: **3**
-- `trips` table: trip details and budget.
-- `itinerary` table: activities linked by `tripId`.
-- `expenses` table: expense entries linked by `tripId`.
-- Upgrade path: version 1 creates itinerary; version 2-to-3 adds expenses. Existing trip/itinerary rows are intended to be preserved.
-- Deleting a trip explicitly deletes its itinerary and expense rows first.
+| Feature | What it does |
+|---|---|
+| Trips | Create, view, edit and delete trips with name, destination, start/end date (date pickers) and budget in PKR. The form validates required fields, the budget amount, and that the end date is not before the start date. Deleting asks for confirmation. |
+| Itinerary | Add, edit and delete activities for a trip, with day, optional time (time picker), title and notes. Activities are grouped by day and sorted by day number ("Day 2" before "Day 10") and then by time. |
+| Expenses | Add, edit and delete expenses with title, amount, category, date and notes. Shows the trip budget, total spent, remaining or over-budget amount, a progress bar and an over-budget warning. A zero budget is handled without dividing by zero. |
+| People | Add, rename and remove the people sharing a trip's costs (opened from the Expenses screen). This is the first part of group expense splitting. |
 
-## Audit findings and changes made
-- Integrated the Expenses screen into the trip-card UI; previously it existed in the archive but was not reachable from the main screen.
-- Replaced the default Flutter counter test, which referenced `MyApp` (not defined by this project), with model serialization tests for Trip, ItineraryItem, and Expense.
-- Removed generated/cache and local Git data from the deliverable ZIP (`.dart_tool`, `build`, `.git`) to reduce size and avoid including machine-specific state.
-- Retained the project’s platform folders and dependencies.
+All screens show loading, empty and error states, plus short messages after saving or deleting.
 
-## Verification status — important
-I inspected the uploaded archive and checked source consistency, database schema/migration logic, navigation, and the stale test reference. **I could not run `flutter analyze`, `flutter test`, or a device build in this environment because the Flutter/Dart SDK is not available here.** Therefore this is a source-level review, not a claim of a successful compile or runtime test.
+## Planned, not implemented yet
 
-After extracting:
-1. Open the `TripMate` folder in VS Code.
-2. Run `flutter pub get`.
-3. Run `flutter analyze`.
-4. Run `flutter test`.
-5. Run on an Android emulator or physical Android device (`flutter run`). Plain `sqflite` does not run in Chrome; do not use Chrome to validate database functionality.
-6. Test: create trip → add itinerary → add/edit/delete expense → restart app and confirm data persists → delete trip and confirm related entries are gone.
+- Group splitting part 2: who paid each expense and who shares it
+- Group splitting part 3: balances and a "who owes whom" summary
+- Packing checklist
+- Bookings and saved travel information
+- Fuel cost estimator (optional)
+- Trip summary with category breakdown
 
-## Known limitations / next work
-- Input validation is still basic. Trip dates are currently plain text, and start/end ordering is not enforced.
-- No group expense splitting or “who owes whom” calculation yet.
-- No packing checklist, saved bookings, fuel estimator, reminders, maps integration, or trip report yet.
-- The current archive does not prove those features exist; they remain future milestones.
+## Project structure
 
-## Suggested remaining milestones
-5. **Group expense splitting:** participants, payer, split method, balances, and settlement summary.
-6. **Packing checklist:** trip-specific items with checked/unchecked state.
-7. **Bookings and saved places:** store confirmation details and notes locally.
-8. **Trip dashboard polish:** totals and category breakdown; charts only if time permits.
-9. **Validation and reliability:** date pickers, form validation, loading/error states, database tests, accessibility, and UI polish.
-10. **Final QA and presentation:** screenshots, README/proposal alignment, demo script, and final APK/build.
+```
+lib/
+  main.dart                     App start and home screen (trip list)
+  database/trip_database.dart   All SQLite code: schema, upgrades, queries
+  models/                       Trip, ItineraryItem, Expense, Participant
+  screens/                      One file per screen or form dialog
+  utils/trip_helpers.dart       Validation and formatting (money, dates, times)
+  widgets/feedback.dart         Shared confirm dialog and snackbar message
+test/                           Unit, widget and database tests
+```
 
-## Before replacing your local project
-Make a Git commit or copy the folder first. This ZIP is a reviewed, cleaned version of the uploaded archive, not a substitute for keeping your own backup.
+Each form is a dialog that returns the validated object. The screen that opened the dialog then saves it to the database, so database code stays out of the forms.
+
+## Database
+
+- File: `tripmate.db`, schema version **4**
+- Tables:
+  - `trips` (id, name, destination, startDate, endDate, budget)
+  - `itinerary` (id, tripId, day, time, title, notes)
+  - `expenses` (id, tripId, title, amount, category, date, notes)
+  - `participants` (id, tripId, name)
+- Dates are stored as `yyyy-MM-dd` text and times as 24-hour `HH:mm` text. Older free-text values are still displayed as they were.
+- Upgrades (`onUpgrade`) only add new tables, so existing data is kept: v1→v2 adds itinerary, v2→v3 adds expenses, v3→v4 adds participants.
+- Deleting a trip deletes its itinerary, expenses and participants in one transaction.
+
+## How to run
+
+```
+flutter pub get
+flutter analyze
+flutter test
+flutter run        # on an Android phone or emulator
+```
+
+`sqflite` does not run in Chrome, so test the app on Android. The automated tests use `sqflite_common_ffi` (a dev dependency) to run real SQLite on a computer.
+
+## Testing status
+
+- `flutter analyze`: no issues. `flutter test`: 31 tests pass. They cover the validation rules, formatting, form dialogs, the v3→v4 database upgrade, participant storage, trip deletion clean-up, and screen layout at 360dp phone width.
+- `flutter build apk --debug` succeeds.
+- Still to do by hand on a real Android device: the full create/edit/delete flow, data surviving an app restart, and upgrading over an older installed version.
+
+## Known limitations
+
+- The itinerary "Day" is free text (e.g. "Day 1"); it is not linked to the trip's dates.
+- `provider`, `fl_chart` and `url_launcher` are listed in `pubspec.yaml` but not used yet.

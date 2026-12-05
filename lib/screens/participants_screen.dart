@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../database/trip_database.dart';
 import '../models/participant.dart';
 import '../utils/trip_helpers.dart';
+import '../widgets/feedback.dart' as feedback;
 
 /// Lists the people sharing a trip's costs. Used later for splitting expenses.
 class ParticipantsScreen extends StatefulWidget {
@@ -45,11 +46,7 @@ class _ParticipantsScreenState extends State<ParticipantsScreen> {
     }
   }
 
-  void showMessage(String text) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(text)));
-  }
+  void showMessage(String text) => feedback.showMessage(context, text);
 
   Future<void> openForm([Participant? existing]) async {
     final otherNames = people
@@ -81,23 +78,13 @@ class _ParticipantsScreenState extends State<ParticipantsScreen> {
   }
 
   Future<void> confirmDelete(Participant p) async {
-    final yes = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text('Remove ${p.name}?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(c, true),
-            child: const Text('Remove'),
-          ),
-        ],
-      ),
+    if (p.id == null) return;
+    final yes = await feedback.confirmDestructive(
+      context,
+      title: 'Remove ${p.name}?',
+      action: 'Remove',
     );
-    if (yes != true || p.id == null) return;
+    if (!yes) return;
     try {
       await db.deleteParticipant(p.id!);
       await load();

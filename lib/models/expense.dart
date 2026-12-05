@@ -1,3 +1,12 @@
+const expenseCategories = [
+  'Food',
+  'Transport',
+  'Accommodation',
+  'Shopping',
+  'Activities',
+  'Other',
+];
+
 class Expense {
   final int? id;
   final int tripId;

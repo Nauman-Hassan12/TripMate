@@ -6,6 +6,7 @@ import 'screens/expenses_screen.dart';
 import 'screens/itinerary_screen.dart';
 import 'screens/trip_form_dialog.dart';
 import 'utils/trip_helpers.dart';
+import 'widgets/feedback.dart';
 
 void main() => runApp(const TripMate());
 
@@ -60,12 +61,6 @@ class _TripsHomeState extends State<TripsHome> {
     }
   }
 
-  void showMessage(String text) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(text)));
-  }
-
   Future<void> openTripForm([Trip? existing]) async {
     final trip = await showDialog<Trip>(
       context: context,
@@ -80,96 +75,119 @@ class _TripsHomeState extends State<TripsHome> {
       }
       await load();
       if (!mounted) return;
-      showMessage(existing == null ? 'Trip created' : 'Trip updated');
+      showMessage(context, existing == null ? 'Trip created' : 'Trip updated');
     } catch (e) {
       if (!mounted) return;
-      showMessage('Could not save trip: $e');
+      showMessage(context, 'Could not save trip: $e');
     }
   }
 
   Future<void> confirmDelete(Trip t) async {
     if (t.id == null) return;
-    final yes = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text('Delete "${t.name}"?'),
-        content: const Text(
-          'This also deletes all of its itinerary activities and expenses. '
+    final yes = await confirmDestructive(
+      context,
+      title: 'Delete "${t.name}"?',
+      message:
+          'This also deletes its itinerary, expenses and people. '
           'This cannot be undone.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(c).colorScheme.error,
-            ),
-            onPressed: () => Navigator.pop(c, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
     );
-    if (yes != true) return;
+    if (!yes) return;
     try {
       await TripDatabase.instance.delete(t.id!);
       await load();
       if (!mounted) return;
-      showMessage('Trip deleted');
+      showMessage(context, 'Trip deleted');
     } catch (e) {
       if (!mounted) return;
-      showMessage('Could not delete trip: $e');
+      showMessage(context, 'Could not delete trip: $e');
     }
   }
 
+  void openItinerary(Trip t) => Navigator.push(
+    context,
+    MaterialPageRoute(builder: (_) => ItineraryScreen(trip: t)),
+  );
+
+  void openExpenses(Trip t) => Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (_) =>
+          ExpensesScreen(tripId: t.id!, tripName: t.name, tripBudget: t.budget),
+    ),
+  );
+
+  Widget infoLine(IconData icon, String text) => Padding(
+    padding: const EdgeInsets.only(top: 4),
+    child: Row(
+      children: [
+        Icon(icon, size: 16, color: Colors.grey.shade700),
+        const SizedBox(width: 6),
+        Expanded(child: Text(text)),
+      ],
+    ),
+  );
+
   Widget tripCard(Trip t) => Card(
     child: Padding(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.fromLTRB(16, 8, 8, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            t.name,
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-          ),
-          Text(t.destination),
-          Text('${formatTripDate(t.startDate)} – ${formatTripDate(t.endDate)}'),
-          Text('Budget: PKR ${formatMoney(t.budget)}'),
           Row(
             children: [
-              TextButton(
-                onPressed: () => openTripForm(t),
-                child: const Text('Edit'),
-              ),
-              TextButton(
-                onPressed: () => confirmDelete(t),
-                child: const Text('Delete'),
-              ),
-              const Spacer(),
-              FilledButton.tonal(
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => ItineraryScreen(trip: t)),
-                ),
-                child: const Text('Itinerary'),
-              ),
-              const SizedBox(width: 8),
-              FilledButton.tonal(
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => ExpensesScreen(
-                      tripId: t.id!,
-                      tripName: t.name,
-                      tripBudget: t.budget,
-                    ),
+              Expanded(
+                child: Text(
+                  t.name,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
-                child: const Text('Expenses'),
+              ),
+              PopupMenuButton<String>(
+                tooltip: 'Trip options',
+                onSelected: (v) {
+                  if (v == 'edit') openTripForm(t);
+                  if (v == 'delete') confirmDelete(t);
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'edit', child: Text('Edit trip')),
+                  PopupMenuItem(value: 'delete', child: Text('Delete trip')),
+                ],
               ),
             ],
+          ),
+          infoLine(Icons.place_outlined, t.destination),
+          infoLine(
+            Icons.date_range,
+            '${formatTripDate(t.startDate)} – ${formatTripDate(t.endDate)}',
+          ),
+          infoLine(
+            Icons.account_balance_wallet_outlined,
+            'Budget: PKR ${formatMoney(t.budget)}',
+          ),
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: FilledButton.tonalIcon(
+                    onPressed: () => openItinerary(t),
+                    icon: const Icon(Icons.event_note),
+                    label: const Text('Itinerary'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FilledButton.tonalIcon(
+                    onPressed: () => openExpenses(t),
+                    icon: const Icon(Icons.receipt_long),
+                    label: const Text('Expenses'),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -191,7 +209,9 @@ class _TripsHomeState extends State<TripsHome> {
           : loadError != null
           ? errorView()
           : ListView(
-              padding: const EdgeInsets.all(16),
+              // Extra bottom space so the last card is not hidden by the
+              // "New trip" button.
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
               children: [
                 Container(
                   padding: const EdgeInsets.all(20),

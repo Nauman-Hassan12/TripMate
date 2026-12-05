@@ -4,6 +4,8 @@ import '../database/trip_database.dart';
 import '../models/itinerary_item.dart';
 import '../models/trip.dart';
 import '../utils/trip_helpers.dart';
+import '../widgets/feedback.dart';
+import 'activity_form_dialog.dart';
 
 class ItineraryScreen extends StatefulWidget {
   final Trip trip;
@@ -15,8 +17,10 @@ class ItineraryScreen extends StatefulWidget {
 }
 
 class _ItineraryScreenState extends State<ItineraryScreen> {
+  final db = TripDatabase.instance;
   List<ItineraryItem> items = [];
   bool loading = true;
+  String? loadError;
 
   @override
   void initState() {
@@ -25,133 +29,96 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
   }
 
   Future<void> load() async {
-    final result = await TripDatabase.instance.getItems(widget.trip.id!);
-    result.sort((a, b) {
-      final byDay = compareDayLabels(a.day, b.day);
-      return byDay != 0 ? byDay : a.time.compareTo(b.time);
-    });
-    if (!mounted) return;
-    setState(() {
-      items = result;
-      loading = false;
-    });
+    try {
+      final result = await db.getItems(widget.trip.id!);
+      result.sort((a, b) {
+        final byDay = compareDayLabels(a.day, b.day);
+        return byDay != 0 ? byDay : compareActivityTimes(a.time, b.time);
+      });
+      if (!mounted) return;
+      setState(() {
+        items = result;
+        loading = false;
+        loadError = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        loading = false;
+        loadError = 'Could not load activities.\n$e';
+      });
+    }
   }
 
-  Future<void> edit({ItineraryItem? old}) async {
-    final day = TextEditingController(text: old?.day ?? 'Day 1');
-    final time = TextEditingController(text: old?.time ?? '');
-    final title = TextEditingController(text: old?.title ?? '');
-    final notes = TextEditingController(text: old?.notes ?? '');
-
-    final formKey = GlobalKey<FormState>();
-    final ok = await showDialog<bool>(
+  Future<void> openForm([ItineraryItem? old]) async {
+    final item = await showDialog<ItineraryItem>(
       context: context,
-      builder: (c) => AlertDialog(
-        title: Text(old == null ? 'Add activity' : 'Edit activity'),
-        content: Form(
-          key: formKey,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextFormField(
-                  controller: day,
-                  decoration: const InputDecoration(
-                    labelText: 'Day (e.g. Day 1)',
-                  ),
-                  validator: (v) => validateRequired(v, 'a day'),
-                ),
-                TextFormField(
-                  controller: time,
-                  decoration: const InputDecoration(
-                    labelText: 'Time (optional, e.g. 10:30 AM)',
-                  ),
-                ),
-                TextFormField(
-                  controller: title,
-                  decoration: const InputDecoration(labelText: 'Activity'),
-                  validator: (v) => validateRequired(v, 'an activity'),
-                ),
-                TextFormField(
-                  controller: notes,
-                  maxLines: 3,
-                  decoration: const InputDecoration(labelText: 'Notes / place'),
-                ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (formKey.currentState!.validate()) Navigator.pop(c, true);
-            },
-            child: const Text('Save'),
-          ),
-        ],
+      builder: (_) => ActivityFormDialog(
+        tripId: widget.trip.id!,
+        item: old,
+        defaultDay: items.isEmpty ? 'Day 1' : items.last.day,
       ),
     );
-
-    if (ok == true) {
-      final item = ItineraryItem(
-        id: old?.id,
-        tripId: widget.trip.id!,
-        day: day.text.trim(),
-        time: time.text.trim(),
-        title: title.text.trim(),
-        notes: notes.text.trim(),
-      );
+    if (item == null) return;
+    try {
       if (old == null) {
-        await TripDatabase.instance.addItem(item);
+        await db.addItem(item);
       } else {
-        await TripDatabase.instance.updateItem(item);
+        await db.updateItem(item);
       }
       await load();
-    }
-
-    for (final c in [day, time, title, notes]) {
-      c.dispose();
+      if (mounted) {
+        showMessage(
+          context,
+          old == null ? 'Activity added' : 'Activity updated',
+        );
+      }
+    } catch (e) {
+      if (mounted) showMessage(context, 'Could not save activity: $e');
     }
   }
 
   Future<void> remove(ItineraryItem i) async {
-    final yes = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Delete activity?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(c, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+    if (i.id == null) return;
+    final yes = await confirmDestructive(
+      context,
+      title: 'Delete "${i.title}"?',
     );
-    if (yes == true && i.id != null) {
-      await TripDatabase.instance.deleteItem(i.id!);
+    if (!yes) return;
+    try {
+      await db.deleteItem(i.id!);
       await load();
+      if (mounted) showMessage(context, 'Activity deleted');
+    } catch (e) {
+      if (mounted) showMessage(context, 'Could not delete activity: $e');
     }
   }
+
+  Widget dayHeader(String day) => Padding(
+    padding: const EdgeInsets.fromLTRB(4, 16, 4, 4),
+    child: Text(
+      day,
+      style: TextStyle(
+        fontWeight: FontWeight.bold,
+        color: Theme.of(context).colorScheme.primary,
+      ),
+    ),
+  );
 
   Widget itemCard(ItineraryItem i) => Card(
     child: ListTile(
       leading: const Icon(Icons.event_note),
       title: Text(i.title),
       subtitle: Text(
-        '${i.day}${i.time.isNotEmpty ? ' • ${i.time}' : ''}\n${i.notes}',
+        [
+          if (i.time.isNotEmpty) formatActivityTime(i.time),
+          if (i.notes.isNotEmpty) i.notes,
+        ].join('\n'),
       ),
-      isThreeLine: true,
       trailing: PopupMenuButton<String>(
+        tooltip: 'Activity options',
         onSelected: (v) {
-          if (v == 'edit') edit(old: i);
+          if (v == 'edit') openForm(i);
           if (v == 'delete') remove(i);
         },
         itemBuilder: (_) => const [
@@ -159,39 +126,75 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
           PopupMenuItem(value: 'delete', child: Text('Delete')),
         ],
       ),
+      onTap: () => openForm(i),
     ),
   );
 
+  /// Cards grouped under a heading for each day ("Day 1", "Day 2", ...).
+  List<Widget> groupedByDay() {
+    final widgets = <Widget>[];
+    String? currentDay;
+    for (final i in items) {
+      if (i.day != currentDay) {
+        currentDay = i.day;
+        widgets.add(dayHeader(i.day));
+      }
+      widgets.add(itemCard(i));
+    }
+    return widgets;
+  }
+
+  Widget body() {
+    if (loading) return const Center(child: CircularProgressIndicator());
+    if (loadError != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(loadError!, textAlign: TextAlign.center),
+              const SizedBox(height: 12),
+              FilledButton(onPressed: load, child: const Text('Retry')),
+            ],
+          ),
+        ),
+      );
+    }
+    if (items.isEmpty) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Text(
+            'No activities yet.\nTap "Activity" to plan your first one.',
+            textAlign: TextAlign.center,
+          ),
+        ),
+      );
+    }
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 88),
+      children: groupedByDay(),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text('${widget.trip.name} itinerary')),
+    appBar: AppBar(
+      title: Text('${widget.trip.name} itinerary'),
+      bottom: PreferredSize(
+        preferredSize: const Size.fromHeight(20),
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Text(widget.trip.destination),
+        ),
+      ),
+    ),
     floatingActionButton: FloatingActionButton.extended(
-      onPressed: () => edit(),
+      onPressed: () => openForm(),
       icon: const Icon(Icons.add),
       label: const Text('Activity'),
     ),
-    body: loading
-        ? const Center(child: CircularProgressIndicator())
-        : items.isEmpty
-        ? const Center(
-            child: Padding(
-              padding: EdgeInsets.all(24),
-              child: Text(
-                'No itinerary activities yet. Add your first activity.',
-                textAlign: TextAlign.center,
-              ),
-            ),
-          )
-        : ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              Text(
-                widget.trip.destination,
-                style: const TextStyle(color: Colors.grey),
-              ),
-              const SizedBox(height: 10),
-              ...items.map(itemCard),
-            ],
-          ),
+    body: body(),
   );
 }
