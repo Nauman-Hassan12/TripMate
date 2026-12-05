@@ -18,22 +18,22 @@ class Expense {
   });
 
   Map<String, dynamic> toMap() => {
-        'id': id,
-        'tripId': tripId,
-        'title': title,
-        'amount': amount,
-        'category': category,
-        'date': date,
-        'notes': notes,
-      };
+    'id': id,
+    'tripId': tripId,
+    'title': title,
+    'amount': amount,
+    'category': category,
+    'date': date,
+    'notes': notes,
+  };
 
   factory Expense.fromMap(Map<String, dynamic> map) => Expense(
-        id: map['id'] as int?,
-        tripId: map['tripId'] as int,
-        title: map['title'] as String,
-        amount: (map['amount'] as num).toDouble(),
-        category: map['category'] as String,
-        date: map['date'] as String,
-        notes: (map['notes'] as String?) ?? '',
-      );
+    id: map['id'] as int?,
+    tripId: map['tripId'] as int,
+    title: map['title'] as String,
+    amount: (map['amount'] as num).toDouble(),
+    category: map['category'] as String,
+    date: map['date'] as String,
+    notes: (map['notes'] as String?) ?? '',
+  );
 }

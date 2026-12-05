@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../database/trip_database.dart';
 import '../models/expense.dart';
 import '../utils/trip_helpers.dart';
+import 'participants_screen.dart';
 
 class ExpensesScreen extends StatefulWidget {
   final int tripId;
@@ -206,7 +207,24 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   Widget build(BuildContext context) {
     final remaining = widget.tripBudget - totalSpent;
     return Scaffold(
-      appBar: AppBar(title: Text('${widget.tripName} Expenses')),
+      appBar: AppBar(
+        title: Text('${widget.tripName} Expenses'),
+        actions: [
+          TextButton.icon(
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => ParticipantsScreen(
+                  tripId: widget.tripId,
+                  tripName: widget.tripName,
+                ),
+              ),
+            ),
+            icon: const Icon(Icons.group),
+            label: const Text('People'),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => showExpenseForm(),
         icon: const Icon(Icons.add),
