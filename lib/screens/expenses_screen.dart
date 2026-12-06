@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../database/trip_database.dart';
 import '../models/expense.dart';
+import '../models/participant.dart';
 import '../utils/trip_helpers.dart';
 import '../widgets/feedback.dart';
 import 'expense_form_dialog.dart';
@@ -26,6 +27,7 @@ class ExpensesScreen extends StatefulWidget {
 class _ExpensesScreenState extends State<ExpensesScreen> {
   final db = TripDatabase.instance;
   List<Expense> expenses = [];
+  List<Participant> people = [];
   bool loading = true;
   String? loadError;
 
@@ -40,9 +42,11 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   Future<void> loadExpenses() async {
     try {
       final result = await db.getExpenses(widget.tripId);
+      final peopleResult = await db.getParticipants(widget.tripId);
       if (!mounted) return;
       setState(() {
         expenses = result;
+        people = peopleResult;
         loading = false;
         loadError = null;
       });
@@ -58,7 +62,11 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   Future<void> openForm([Expense? old]) async {
     final expense = await showDialog<Expense>(
       context: context,
-      builder: (_) => ExpenseFormDialog(tripId: widget.tripId, expense: old),
+      builder: (_) => ExpenseFormDialog(
+        tripId: widget.tripId,
+        expense: old,
+        people: people,
+      ),
     );
     if (expense == null) return;
     try {
@@ -94,6 +102,34 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   }
 
   String money(double value) => 'PKR ${formatMoney(value)}';
+
+  String personName(int id) => people
+      .firstWhere(
+        (p) => p.id == id,
+        orElse: () => Participant(tripId: widget.tripId, name: 'Unknown'),
+      )
+      .name;
+
+  /// e.g. "Paid by Ali · shared by 3" or "Paid by Ali · for Sara".
+  String splitText(Expense e) {
+    final shared = e.sharedWith.length == 1
+        ? 'for ${personName(e.sharedWith.first)}'
+        : 'shared by ${e.sharedWith.length}';
+    return 'Paid by ${personName(e.paidBy!)} · $shared';
+  }
+
+  Future<void> openPeople() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ParticipantsScreen(
+          tripId: widget.tripId,
+          tripName: widget.tripName,
+        ),
+      ),
+    );
+    await loadExpenses(); // names may have changed
+  }
 
   Widget summaryCard() {
     final budget = widget.tripBudget;
@@ -165,8 +201,11 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
         ],
       ),
       subtitle: Text(
-        '${item.category} • ${formatTripDate(item.date)}'
-        '${item.notes.isEmpty ? '' : '\n${item.notes}'}',
+        [
+          '${item.category} • ${formatTripDate(item.date)}',
+          if (item.isSplit) splitText(item),
+          if (item.notes.isNotEmpty) item.notes,
+        ].join('\n'),
       ),
       trailing: PopupMenuButton<String>(
         tooltip: 'Expense options',
@@ -222,15 +261,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
       title: Text('${widget.tripName} expenses'),
       actions: [
         TextButton.icon(
-          onPressed: () => Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => ParticipantsScreen(
-                tripId: widget.tripId,
-                tripName: widget.tripName,
-              ),
-            ),
-          ),
+          onPressed: openPeople,
           icon: const Icon(Icons.group),
           label: const Text('People'),
         ),

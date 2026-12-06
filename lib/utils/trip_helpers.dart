@@ -96,6 +96,16 @@ String? validateExpenseAmount(String? text) {
   return null;
 }
 
+/// A split expense needs at least one person to share it.
+String? validateSplit(int? paidBy, Iterable<int> sharedWith) =>
+    (paidBy != null && sharedWith.isEmpty)
+    ? 'Choose at least one person who shares this'
+    : null;
+
+/// Each person's share when [amount] is split equally between [people].
+double equalShare(double amount, int people) =>
+    people <= 0 ? 0 : amount / people;
+
 String? validateEndDate(DateTime? start, DateTime? end) {
   if (end == null) return 'Pick an end date';
   if (start != null && end.isBefore(start)) {

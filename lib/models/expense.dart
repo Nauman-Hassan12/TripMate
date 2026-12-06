@@ -16,6 +16,14 @@ class Expense {
   final String date;
   final String notes;
 
+  /// Participant id of the person who paid, or null if the expense is not
+  /// split (a personal expense, or one recorded before splitting existed).
+  final int? paidBy;
+
+  /// Participant ids of the people sharing this expense equally.
+  /// Stored in the separate `expense_shares` table, not in `expenses`.
+  final List<int> sharedWith;
+
   Expense({
     this.id,
     required this.tripId,
@@ -24,8 +32,13 @@ class Expense {
     required this.category,
     required this.date,
     this.notes = '',
+    this.paidBy,
+    this.sharedWith = const [],
   });
 
+  bool get isSplit => paidBy != null && sharedWith.isNotEmpty;
+
+  /// Columns of the `expenses` table (sharedWith is saved separately).
   Map<String, dynamic> toMap() => {
     'id': id,
     'tripId': tripId,
@@ -34,9 +47,13 @@ class Expense {
     'category': category,
     'date': date,
     'notes': notes,
+    'paidBy': paidBy,
   };
 
-  factory Expense.fromMap(Map<String, dynamic> map) => Expense(
+  factory Expense.fromMap(
+    Map<String, dynamic> map, {
+    List<int> sharedWith = const [],
+  }) => Expense(
     id: map['id'] as int?,
     tripId: map['tripId'] as int,
     title: map['title'] as String,
@@ -44,5 +61,7 @@ class Expense {
     category: map['category'] as String,
     date: map['date'] as String,
     notes: (map['notes'] as String?) ?? '',
+    paidBy: map['paidBy'] as int?,
+    sharedWith: sharedWith,
   );
 }

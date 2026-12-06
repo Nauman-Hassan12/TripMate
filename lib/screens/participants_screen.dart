@@ -79,6 +79,28 @@ class _ParticipantsScreenState extends State<ParticipantsScreen> {
 
   Future<void> confirmDelete(Participant p) async {
     if (p.id == null) return;
+    final used = await db.countExpensesUsing(p.id!);
+    if (!mounted) return;
+    if (used > 0) {
+      await showDialog<void>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text('${p.name} cannot be removed yet'),
+          content: Text(
+            '${p.name} paid for or shares $used expense${used == 1 ? '' : 's'}. '
+            'Edit those expenses to remove ${p.name} first, so the totals '
+            'stay correct.',
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(c),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
     final yes = await feedback.confirmDestructive(
       context,
       title: 'Remove ${p.name}?',

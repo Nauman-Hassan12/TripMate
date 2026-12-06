@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/expense.dart';
+import '../models/participant.dart';
 import '../utils/trip_helpers.dart';
 
 /// Dialog for adding or editing an expense.
@@ -10,7 +11,15 @@ class ExpenseFormDialog extends StatefulWidget {
   final int tripId;
   final Expense? expense;
 
-  const ExpenseFormDialog({super.key, required this.tripId, this.expense});
+  /// The trip's people. When empty, the split section is not shown.
+  final List<Participant> people;
+
+  const ExpenseFormDialog({
+    super.key,
+    required this.tripId,
+    this.expense,
+    this.people = const [],
+  });
 
   @override
   State<ExpenseFormDialog> createState() => _ExpenseFormDialogState();
@@ -26,6 +35,15 @@ class _ExpenseFormDialogState extends State<ExpenseFormDialog> {
   late String _category = widget.expense?.category ?? expenseCategories.first;
   late DateTime _date =
       parseStorageDate(widget.expense?.date ?? '') ?? DateTime.now();
+
+  /// Who paid (participant id), or null for "not split".
+  late int? _paidBy = widget.expense?.paidBy;
+
+  /// Who shares the cost. A new or unsplit expense starts with everyone
+  /// ticked, which is the most common case for a group trip.
+  late final Set<int> _shared = (widget.expense?.isSplit ?? false)
+      ? widget.expense!.sharedWith.toSet()
+      : widget.people.map((p) => p.id!).toSet();
 
   /// An older expense may use a category that is not in the current list;
   /// keep it selectable so the dropdown does not crash.
@@ -63,8 +81,73 @@ class _ExpenseFormDialogState extends State<ExpenseFormDialog> {
         category: _category,
         date: toStorageDate(_date),
         notes: _notes.text.trim(),
+        paidBy: _paidBy,
+        sharedWith: _paidBy == null
+            ? const []
+            : widget.people.map((p) => p.id!).where(_shared.contains).toList(),
       ),
     );
+  }
+
+  /// "Paid by" dropdown plus a chip for each person who shares the cost.
+  List<Widget> _splitSection() {
+    if (widget.people.isEmpty) {
+      return [
+        const Padding(
+          padding: EdgeInsets.only(top: 12),
+          child: Text(
+            'Tip: add people with the "People" button to split expenses.',
+            style: TextStyle(color: Colors.grey),
+          ),
+        ),
+      ];
+    }
+    final amount = parseAmount(_amount.text);
+    return [
+      DropdownButtonFormField<int?>(
+        initialValue: _paidBy,
+        decoration: const InputDecoration(labelText: 'Paid by'),
+        items: [
+          const DropdownMenuItem(value: null, child: Text('Not split')),
+          for (final p in widget.people)
+            DropdownMenuItem(value: p.id, child: Text(p.name)),
+        ],
+        onChanged: (v) => setState(() => _paidBy = v),
+      ),
+      if (_paidBy != null)
+        FormField<void>(
+          validator: (_) => validateSplit(_paidBy, _shared),
+          builder: (field) => InputDecorator(
+            decoration: InputDecoration(
+              labelText: 'Shared equally by',
+              border: InputBorder.none,
+              errorText: field.errorText,
+              helperText: (amount != null && amount > 0 && _shared.isNotEmpty)
+                  ? 'PKR ${formatMoney(equalShare(amount, _shared.length))} each'
+                  : null,
+            ),
+            child: Wrap(
+              spacing: 6,
+              children: [
+                for (final p in widget.people)
+                  FilterChip(
+                    label: Text(p.name),
+                    selected: _shared.contains(p.id),
+                    onSelected: (on) {
+                      setState(
+                        () => on ? _shared.add(p.id!) : _shared.remove(p.id),
+                      );
+                      field.didChange(null);
+                      // Clear the "choose at least one" error as soon as
+                      // it is fixed, instead of waiting for Save.
+                      if (field.hasError) field.validate();
+                    },
+                  ),
+              ],
+            ),
+          ),
+        ),
+    ];
   }
 
   @override
@@ -92,6 +175,7 @@ class _ExpenseFormDialogState extends State<ExpenseFormDialog> {
                 prefixText: 'PKR ',
               ),
               validator: validateExpenseAmount,
+              onChanged: (_) => setState(() {}), // refresh "PKR X each"
             ),
             DropdownButtonFormField<String>(
               initialValue: _category,
@@ -115,6 +199,7 @@ class _ExpenseFormDialogState extends State<ExpenseFormDialog> {
               controller: _notes,
               decoration: const InputDecoration(labelText: 'Notes (optional)'),
             ),
+            ..._splitSection(),
           ],
         ),
       ),

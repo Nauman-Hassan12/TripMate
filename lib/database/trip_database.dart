@@ -39,77 +39,79 @@ class TripDatabase {
   ///   v1 trips
   ///   v2 + itinerary
   ///   v3 + expenses
-  ///   v4 + participants (group expense splitting)
-  /// Upgrades only add new tables, so existing rows are never touched.
+  ///   v4 + participants (group expense splitting, part 1)
+  ///   v5 + expenses.paidBy column, + expense_shares table (part 2)
+  /// Every step only adds tables or nullable columns, so existing rows are
+  /// kept. A fresh install creates v1 and then runs the same steps, so new
+  /// and upgraded databases always end up identical.
   @visibleForTesting
   static Future<Database> openAt(String path) => openDatabase(
     path,
-    version: 4,
+    version: 5,
     onCreate: (db, version) async {
       await db.execute('''
-          CREATE TABLE trips (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            name TEXT NOT NULL,
-            destination TEXT NOT NULL,
-            startDate TEXT NOT NULL,
-            endDate TEXT NOT NULL,
-            budget REAL NOT NULL
-          )
-        ''');
-      await db.execute('''
-          CREATE TABLE itinerary (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            tripId INTEGER NOT NULL,
-            day TEXT NOT NULL,
-            time TEXT NOT NULL,
-            title TEXT NOT NULL,
-            notes TEXT NOT NULL
-          )
-        ''');
-      await db.execute(_createExpensesTable);
-      await db.execute(_createParticipantsTable);
+        CREATE TABLE trips (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          name TEXT NOT NULL,
+          destination TEXT NOT NULL,
+          startDate TEXT NOT NULL,
+          endDate TEXT NOT NULL,
+          budget REAL NOT NULL
+        )
+      ''');
+      await _upgrade(db, 1);
     },
-    onUpgrade: (db, oldVersion, newVersion) async {
-      if (oldVersion < 2) {
-        await db.execute('''
-            CREATE TABLE itinerary (
-              id INTEGER PRIMARY KEY AUTOINCREMENT,
-              tripId INTEGER NOT NULL,
-              day TEXT NOT NULL,
-              time TEXT NOT NULL,
-              title TEXT NOT NULL,
-              notes TEXT NOT NULL
-            )
-          ''');
-      }
-      if (oldVersion < 3) {
-        await db.execute(_createExpensesTable);
-      }
-      if (oldVersion < 4) {
-        await db.execute(_createParticipantsTable);
-      }
-    },
+    onUpgrade: (db, oldVersion, newVersion) => _upgrade(db, oldVersion),
   );
 
-  static const String _createParticipantsTable = '''
-    CREATE TABLE participants (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      tripId INTEGER NOT NULL,
-      name TEXT NOT NULL
-    )
-  ''';
-
-  static const String _createExpensesTable = '''
-    CREATE TABLE expenses (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      tripId INTEGER NOT NULL,
-      title TEXT NOT NULL,
-      amount REAL NOT NULL,
-      category TEXT NOT NULL,
-      date TEXT NOT NULL,
-      notes TEXT NOT NULL
-    )
-  ''';
+  /// Brings a database from [oldVersion] up to the latest version.
+  static Future<void> _upgrade(Database db, int oldVersion) async {
+    if (oldVersion < 2) {
+      await db.execute('''
+        CREATE TABLE itinerary (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          tripId INTEGER NOT NULL,
+          day TEXT NOT NULL,
+          time TEXT NOT NULL,
+          title TEXT NOT NULL,
+          notes TEXT NOT NULL
+        )
+      ''');
+    }
+    if (oldVersion < 3) {
+      await db.execute('''
+        CREATE TABLE expenses (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          tripId INTEGER NOT NULL,
+          title TEXT NOT NULL,
+          amount REAL NOT NULL,
+          category TEXT NOT NULL,
+          date TEXT NOT NULL,
+          notes TEXT NOT NULL
+        )
+      ''');
+    }
+    if (oldVersion < 4) {
+      await db.execute('''
+        CREATE TABLE participants (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          tripId INTEGER NOT NULL,
+          name TEXT NOT NULL
+        )
+      ''');
+    }
+    if (oldVersion < 5) {
+      // Existing expenses get paidBy = NULL, meaning "not split".
+      await db.execute('ALTER TABLE expenses ADD COLUMN paidBy INTEGER');
+      await db.execute('''
+        CREATE TABLE expense_shares (
+          expenseId INTEGER NOT NULL,
+          participantId INTEGER NOT NULL,
+          PRIMARY KEY (expenseId, participantId)
+        )
+      ''');
+    }
+  }
 
   Future<List<Trip>> getTrips() async => (await (await database).query(
     'trips',
@@ -131,6 +133,11 @@ class TripDatabase {
   Future<int> delete(int id) async {
     final db = await database;
     return db.transaction((txn) async {
+      await txn.delete(
+        'expense_shares',
+        where: 'expenseId IN (SELECT id FROM expenses WHERE tripId = ?)',
+        whereArgs: [id],
+      );
       await txn.delete('expenses', where: 'tripId = ?', whereArgs: [id]);
       await txn.delete('itinerary', where: 'tripId = ?', whereArgs: [id]);
       await txn.delete('participants', where: 'tripId = ?', whereArgs: [id]);
@@ -159,26 +166,87 @@ class TripDatabase {
   Future<int> deleteItem(int id) async =>
       (await database).delete('itinerary', where: 'id = ?', whereArgs: [id]);
 
-  Future<List<Expense>> getExpenses(int tripId) async =>
-      (await (await database).query(
-        'expenses',
-        where: 'tripId = ?',
-        whereArgs: [tripId],
-        orderBy: 'date DESC, id DESC',
-      )).map(Expense.fromMap).toList();
+  /// Loads a trip's expenses together with who shares each one.
+  Future<List<Expense>> getExpenses(int tripId) async {
+    final db = await database;
+    final rows = await db.query(
+      'expenses',
+      where: 'tripId = ?',
+      whereArgs: [tripId],
+      orderBy: 'date DESC, id DESC',
+    );
+    final shareRows = await db.rawQuery(
+      'SELECT s.expenseId, s.participantId FROM expense_shares s '
+      'JOIN expenses e ON e.id = s.expenseId WHERE e.tripId = ? '
+      'ORDER BY s.participantId',
+      [tripId],
+    );
+    final shares = <int, List<int>>{};
+    for (final r in shareRows) {
+      shares
+          .putIfAbsent(r['expenseId'] as int, () => [])
+          .add(r['participantId'] as int);
+    }
+    return rows
+        .map((r) => Expense.fromMap(r, sharedWith: shares[r['id']] ?? []))
+        .toList();
+  }
 
+  /// Saves the expense and its shares together, so they never get out of step.
   Future<int> addExpense(Expense expense) async =>
-      (await database).insert('expenses', expense.toMap());
+      (await database).transaction((txn) async {
+        final id = await txn.insert('expenses', expense.toMap());
+        await _saveShares(txn, id, expense.sharedWith);
+        return id;
+      });
 
-  Future<int> updateExpense(Expense expense) async => (await database).update(
-    'expenses',
-    expense.toMap(),
-    where: 'id = ?',
-    whereArgs: [expense.id],
-  );
+  Future<int> updateExpense(Expense expense) async =>
+      (await database).transaction((txn) async {
+        final count = await txn.update(
+          'expenses',
+          expense.toMap(),
+          where: 'id = ?',
+          whereArgs: [expense.id],
+        );
+        await _saveShares(txn, expense.id!, expense.sharedWith);
+        return count;
+      });
 
-  Future<int> deleteExpense(int id) async =>
-      (await database).delete('expenses', where: 'id = ?', whereArgs: [id]);
+  /// Replaces the list of people sharing an expense.
+  static Future<void> _saveShares(
+    Transaction txn,
+    int expenseId,
+    List<int> participantIds,
+  ) async {
+    await txn.delete(
+      'expense_shares',
+      where: 'expenseId = ?',
+      whereArgs: [expenseId],
+    );
+    for (final pid in participantIds.toSet()) {
+      await txn.insert('expense_shares', {
+        'expenseId': expenseId,
+        'participantId': pid,
+      });
+    }
+  }
+
+  Future<int> deleteExpense(int id) async => (await database).transaction((
+    txn,
+  ) async {
+    await txn.delete('expense_shares', where: 'expenseId = ?', whereArgs: [id]);
+    return txn.delete('expenses', where: 'id = ?', whereArgs: [id]);
+  });
+
+  /// Number of expenses where this person paid or shares the cost.
+  Future<int> countExpensesUsing(int participantId) async {
+    final result = await (await database).rawQuery(
+      'SELECT COUNT(*) FROM expenses WHERE paidBy = ? OR id IN '
+      '(SELECT expenseId FROM expense_shares WHERE participantId = ?)',
+      [participantId, participantId],
+    );
+    return Sqflite.firstIntValue(result) ?? 0;
+  }
 
   Future<List<Participant>> getParticipants(int tripId) async =>
       (await (await database).query(
@@ -198,6 +266,17 @@ class TripDatabase {
     whereArgs: [p.id],
   );
 
-  Future<int> deleteParticipant(int id) async =>
-      (await database).delete('participants', where: 'id = ?', whereArgs: [id]);
+  /// Removes a person. Refuses if any expense still uses them, because that
+  /// would leave the expense pointing at someone who no longer exists.
+  Future<int> deleteParticipant(int id) async {
+    final used = await countExpensesUsing(id);
+    if (used > 0) {
+      throw StateError('This person is used in $used expense(s).');
+    }
+    return (await database).delete(
+      'participants',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
 }

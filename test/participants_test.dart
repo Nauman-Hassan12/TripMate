@@ -79,7 +79,7 @@ void main() {
       await createVersion3Database(path);
 
       final db = await TripDatabase.openAt(path);
-      expect(await db.getVersion(), 4);
+      expect(await db.getVersion(), 5);
       expect(await tableNames(db), contains('participants'));
       expect((await db.query('trips')).single['name'], 'Old trip');
       expect((await db.query('itinerary')).single['title'], 'Drive');
@@ -89,7 +89,7 @@ void main() {
 
     test('a fresh install creates all tables', () async {
       final db = await TripDatabase.openAt(join(tempDir.path, 'new.db'));
-      expect(await db.getVersion(), 4);
+      expect(await db.getVersion(), 5);
       expect(
         await tableNames(db),
         containsAll(['trips', 'itinerary', 'expenses', 'participants']),
