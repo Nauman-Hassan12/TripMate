@@ -4,6 +4,7 @@ import 'database/trip_database.dart';
 import 'models/trip.dart';
 import 'screens/expenses_screen.dart';
 import 'screens/itinerary_screen.dart';
+import 'screens/packing_screen.dart';
 import 'screens/trip_form_dialog.dart';
 import 'utils/trip_helpers.dart';
 import 'widgets/feedback.dart';
@@ -88,7 +89,7 @@ class _TripsHomeState extends State<TripsHome> {
       context,
       title: 'Delete "${t.name}"?',
       message:
-          'This also deletes its itinerary, expenses and people. '
+          'This also deletes its itinerary, expenses, people and packing list. '
           'This cannot be undone.',
     );
     if (!yes) return;
@@ -115,6 +116,33 @@ class _TripsHomeState extends State<TripsHome> {
           ExpensesScreen(tripId: t.id!, tripName: t.name, tripBudget: t.budget),
     ),
   );
+
+  void openPacking(Trip t) => Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (_) => PackingScreen(tripId: t.id!, tripName: t.name),
+    ),
+  );
+
+  /// A compact button with the icon above the label, so three fit in a row
+  /// on a small phone. The label shrinks instead of overflowing.
+  Widget sectionButton(IconData icon, String label, VoidCallback onPressed) =>
+      Expanded(
+        child: FilledButton.tonal(
+          onPressed: onPressed,
+          style: FilledButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon),
+              const SizedBox(height: 4),
+              FittedBox(fit: BoxFit.scaleDown, child: Text(label)),
+            ],
+          ),
+        ),
+      );
 
   Widget infoLine(IconData icon, String text) => Padding(
     padding: const EdgeInsets.only(top: 4),
@@ -171,20 +199,22 @@ class _TripsHomeState extends State<TripsHome> {
             padding: const EdgeInsets.only(right: 8),
             child: Row(
               children: [
-                Expanded(
-                  child: FilledButton.tonalIcon(
-                    onPressed: () => openItinerary(t),
-                    icon: const Icon(Icons.event_note),
-                    label: const Text('Itinerary'),
-                  ),
+                sectionButton(
+                  Icons.event_note,
+                  'Itinerary',
+                  () => openItinerary(t),
                 ),
                 const SizedBox(width: 8),
-                Expanded(
-                  child: FilledButton.tonalIcon(
-                    onPressed: () => openExpenses(t),
-                    icon: const Icon(Icons.receipt_long),
-                    label: const Text('Expenses'),
-                  ),
+                sectionButton(
+                  Icons.receipt_long,
+                  'Expenses',
+                  () => openExpenses(t),
+                ),
+                const SizedBox(width: 8),
+                sectionButton(
+                  Icons.luggage_outlined,
+                  'Packing',
+                  () => openPacking(t),
                 ),
               ],
             ),

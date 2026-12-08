@@ -4,6 +4,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../models/expense.dart';
 import '../models/itinerary_item.dart';
+import '../models/packing_item.dart';
 import '../models/participant.dart';
 import '../models/trip.dart';
 
@@ -14,6 +15,9 @@ class TripDatabase {
   static Database? _db;
 
   static Future<Database>? _opening;
+
+  /// The latest database version. Raise it when adding an upgrade step.
+  static const schemaVersion = 6;
 
   /// Opens the database once. If several screens ask at the same moment,
   /// they all wait for the same open instead of opening it twice.
@@ -41,13 +45,14 @@ class TripDatabase {
   ///   v3 + expenses
   ///   v4 + participants (group expense splitting, part 1)
   ///   v5 + expenses.paidBy column, + expense_shares table (part 2)
+  ///   v6 + packing_items (packing checklist)
   /// Every step only adds tables or nullable columns, so existing rows are
   /// kept. A fresh install creates v1 and then runs the same steps, so new
   /// and upgraded databases always end up identical.
   @visibleForTesting
   static Future<Database> openAt(String path) => openDatabase(
     path,
-    version: 5,
+    version: schemaVersion,
     onCreate: (db, version) async {
       await db.execute('''
         CREATE TABLE trips (
@@ -111,6 +116,17 @@ class TripDatabase {
         )
       ''');
     }
+    if (oldVersion < 6) {
+      await db.execute('''
+        CREATE TABLE packing_items (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          tripId INTEGER NOT NULL,
+          name TEXT NOT NULL,
+          category TEXT NOT NULL,
+          packed INTEGER NOT NULL DEFAULT 0
+        )
+      ''');
+    }
   }
 
   Future<List<Trip>> getTrips() async => (await (await database).query(
@@ -141,6 +157,7 @@ class TripDatabase {
       await txn.delete('expenses', where: 'tripId = ?', whereArgs: [id]);
       await txn.delete('itinerary', where: 'tripId = ?', whereArgs: [id]);
       await txn.delete('participants', where: 'tripId = ?', whereArgs: [id]);
+      await txn.delete('packing_items', where: 'tripId = ?', whereArgs: [id]);
       return txn.delete('trips', where: 'id = ?', whereArgs: [id]);
     });
   }
@@ -279,4 +296,45 @@ class TripDatabase {
       whereArgs: [id],
     );
   }
+
+  Future<List<PackingItem>> getPackingItems(int tripId) async =>
+      (await (await database).query(
+        'packing_items',
+        where: 'tripId = ?',
+        whereArgs: [tripId],
+        orderBy: 'id',
+      )).map(PackingItem.fromMap).toList();
+
+  Future<int> addPackingItem(PackingItem item) async =>
+      (await database).insert('packing_items', item.toMap());
+
+  /// Adds several items at once; either all are saved or none are.
+  Future<void> addPackingItems(List<PackingItem> items) async =>
+      (await database).transaction((txn) async {
+        for (final item in items) {
+          await txn.insert('packing_items', item.toMap());
+        }
+      });
+
+  Future<int> updatePackingItem(PackingItem item) async =>
+      (await database).update(
+        'packing_items',
+        item.toMap(),
+        where: 'id = ?',
+        whereArgs: [item.id],
+      );
+
+  Future<int> deletePackingItem(int id) async => (await database).delete(
+    'packing_items',
+    where: 'id = ?',
+    whereArgs: [id],
+  );
+
+  /// Unticks every item of a trip, e.g. to reuse the list for the way home.
+  Future<int> unpackAll(int tripId) async => (await database).update(
+    'packing_items',
+    {'packed': 0},
+    where: 'tripId = ?',
+    whereArgs: [tripId],
+  );
 }

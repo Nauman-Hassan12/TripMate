@@ -211,6 +211,7 @@ void main() {
       expect(find.text('Northern Areas Adventure'), findsOneWidget);
       expect(find.text('Itinerary'), findsOneWidget);
       expect(find.text('Expenses'), findsOneWidget);
+      expect(find.text('Packing'), findsOneWidget);
       expect(tester.takeException(), isNull); // no overflow errors
     });
 

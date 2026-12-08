@@ -5,6 +5,7 @@ import '../models/expense.dart';
 import '../models/participant.dart';
 import '../utils/trip_helpers.dart';
 import '../widgets/feedback.dart';
+import 'balances_screen.dart';
 import 'expense_form_dialog.dart';
 import 'participants_screen.dart';
 
@@ -131,6 +132,32 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     await loadExpenses(); // names may have changed
   }
 
+  void openBalances() => Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (_) =>
+          BalancesScreen(tripId: widget.tripId, tripName: widget.tripName),
+    ),
+  );
+
+  /// Shortcut to the balances screen, shown once the trip has people.
+  Widget groupSplitCard() {
+    final splitCount = expenses.where((e) => e.isSplit).length;
+    return Card(
+      margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      child: ListTile(
+        leading: const Icon(Icons.balance),
+        title: const Text('Group split'),
+        subtitle: Text(
+          '${people.length} people · $splitCount split '
+          'expense${splitCount == 1 ? '' : 's'}',
+        ),
+        trailing: const Text('Who owes whom ›'),
+        onTap: openBalances,
+      ),
+    );
+  }
+
   Widget summaryCard() {
     final budget = widget.tripBudget;
     final remaining = budget - totalSpent;
@@ -242,6 +269,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     return Column(
       children: [
         summaryCard(),
+        if (people.isNotEmpty) groupSplitCard(),
         Expanded(
           child: expenses.isEmpty
               ? const Center(child: Text('No expenses yet. Tap "Add expense".'))

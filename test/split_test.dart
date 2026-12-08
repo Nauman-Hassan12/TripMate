@@ -97,7 +97,7 @@ void main() {
         await createVersion4Database(path);
 
         final db = await TripDatabase.openAt(path);
-        expect(await db.getVersion(), 5);
+        expect(await db.getVersion(), TripDatabase.schemaVersion);
         expect(await columnsOf(db, 'expenses'), contains('paidBy'));
         expect(await columnsOf(db, 'expense_shares'), [
           'expenseId',
