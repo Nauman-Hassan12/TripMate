@@ -79,4 +79,6 @@ flutter run        # on an Android phone or emulator
 ## Known limitations
 
 - The itinerary "Day" is free text (e.g. "Day 1"); it is not linked to the trip's dates.
-- `provider`, `fl_chart` and `url_launcher` are listed in `pubspec.yaml` but not used yet.
+- There are no SQLite foreign keys; instead, the app deletes a trip's child rows itself in one transaction, and a person used in an expense cannot be removed.
+- Booking and expense dates are not checked against the trip's dates, so a booking can be saved for any day.
+- Data lives only on the phone. Uninstalling the app deletes it, and there is no backup or sync (by design: no server).
