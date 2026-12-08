@@ -4,6 +4,7 @@ import 'database/trip_database.dart';
 import 'models/trip.dart';
 import 'screens/bookings_screen.dart';
 import 'screens/expenses_screen.dart';
+import 'screens/fuel_screen.dart';
 import 'screens/itinerary_screen.dart';
 import 'screens/packing_screen.dart';
 import 'screens/trip_form_dialog.dart';
@@ -124,6 +125,11 @@ class _TripsHomeState extends State<TripsHome> {
     MaterialPageRoute(builder: (_) => BookingsScreen(trip: t)),
   );
 
+  void openFuel(Trip t) => Navigator.push(
+    context,
+    MaterialPageRoute(builder: (_) => FuelScreen(trip: t)),
+  );
+
   void openPacking(Trip t) => Navigator.push(
     context,
     MaterialPageRoute(
@@ -183,11 +189,13 @@ class _TripsHomeState extends State<TripsHome> {
                 tooltip: 'Trip options',
                 onSelected: (v) {
                   if (v == 'bookings') openBookings(t);
+                  if (v == 'fuel') openFuel(t);
                   if (v == 'edit') openTripForm(t);
                   if (v == 'delete') confirmDelete(t);
                 },
                 itemBuilder: (_) => const [
                   PopupMenuItem(value: 'bookings', child: Text('Bookings')),
+                  PopupMenuItem(value: 'fuel', child: Text('Fuel estimator')),
                   PopupMenuItem(value: 'edit', child: Text('Edit trip')),
                   PopupMenuItem(value: 'delete', child: Text('Delete trip')),
                 ],

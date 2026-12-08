@@ -14,12 +14,12 @@ TripMate is a Flutter/Dart mobile app for planning trips and tracking trip expen
 | Balances | A "Group split" card on the Expenses screen opens the balances screen. It shows what each person paid, their fair share, and whether they owe money or get money back, plus a short "Usman pays Ali PKR 1,300" list that settles everyone. |
 | Packing checklist | Opened from the "Packing" button on each trip. Add, edit and remove items in categories (Clothes, Toiletries, Documents, Electronics, Medicine, Other) and tick them off as you pack. Shows "X of Y packed" with a progress bar. "Add common items" fills in a starter list without adding duplicates, and "Untick all" resets the list for the trip home. |
 | Bookings | Opened from the trip's menu (⋮ → Bookings). Save hotel, bus, flight, train, car and other bookings with a reference/seat number, optional date and time, and notes (address, phone number). Listed in date order, with undated bookings last. The reference can be copied with one tap. |
+| Fuel estimator | Opened from the trip's menu (⋮ → Fuel estimator). Enter the one-way distance, car mileage (km per litre) and fuel price; it shows total distance, litres, cost and cost per person, updating as you type. "Round trip" doubles the distance. "Save as expense" adds the cost to the trip's expenses under Transport. |
 
 All screens show loading, empty and error states, plus short messages after saving or deleting.
 
 ## Planned, not implemented yet
 
-- Fuel cost estimator (optional)
 - Trip summary with category breakdown
 
 ## How balances are calculated
@@ -39,6 +39,7 @@ lib/
   screens/                      One file per screen or form dialog
   utils/trip_helpers.dart       Validation and formatting (money, dates, times)
   utils/settlement.dart         Group split maths: balances and who pays whom
+  utils/fuel.dart               Fuel estimate maths and its validation
   widgets/feedback.dart         Shared confirm dialog and snackbar message
 test/                           Unit, widget and database tests
 ```
@@ -73,7 +74,7 @@ flutter run        # on an Android phone or emulator
 
 ## Testing status
 
-- `flutter analyze`: no issues. `flutter test`: 80 tests pass. They cover the validation rules, formatting, form dialogs, the database upgrades (from v3, v4, v5 and v6 to the latest), participant and split-expense storage, the packing checklist, bookings, balance and settle-up maths (including 200 randomly generated trips), trip deletion clean-up, and screen layout at 360dp phone width.
+- `flutter analyze`: no issues. `flutter test`: 86 tests pass. They cover the validation rules, formatting, form dialogs, the database upgrades (from v3, v4, v5 and v6 to the latest), participant and split-expense storage, the packing checklist, bookings, the fuel estimate, balance and settle-up maths (including 200 randomly generated trips), trip deletion clean-up, and screen layout at 360dp phone width.
 - `flutter build apk --debug` succeeds.
 - Still to do by hand on a real Android device: the full create/edit/delete flow, data surviving an app restart, and upgrading over an older installed version.
 
