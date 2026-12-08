@@ -72,9 +72,29 @@ flutter run        # on an Android phone or emulator
 
 ## Testing status
 
-- `flutter analyze`: no issues. `flutter test`: 93 tests pass. They cover the validation rules, formatting, form dialogs, the database upgrades (from v3, v4, v5 and v6 to the latest), participant and split-expense storage, the packing checklist, bookings, the fuel estimate, the trip summary, balance and settle-up maths (including 200 randomly generated trips), trip deletion clean-up, and screen layout at 360dp phone width.
+- `flutter analyze`: no issues. `flutter test`: 95 tests pass. They cover the validation rules, formatting, form dialogs, the database upgrades (from every older version, v1 to v6, up to the latest, with fresh and upgraded schemas compared), a check that deleting a trip leaves no orphan rows in any table, participant and split-expense storage, the packing checklist, bookings, the fuel estimate, the trip summary, balance and settle-up maths (including 200 randomly generated trips), trip deletion clean-up, and screen layout at 360dp phone width.
 - `flutter build apk --debug` succeeds.
-- Still to do by hand on a real Android device: the full create/edit/delete flow, data surviving an app restart, and upgrading over an older installed version.
+- Not tested yet on a real Android device (please check by hand before the demo):
+  1. Create, edit and delete a trip; close the app fully and reopen it, and the data is still there.
+  2. Itinerary, expenses, people, split expenses and balances.
+  3. Packing: add common items, tick some, "Untick all".
+  4. Bookings: add one with a date and time, then copy the reference.
+  5. Fuel estimator: "Save as expense", then check it appears in Expenses.
+  6. Trip overview: counts update after coming back from each section.
+  7. Install this version over an older installed version, and the old trips are still there.
+
+## Demo walkthrough (for the presentation)
+
+1. Create a trip, e.g. "Northern Areas", Hunza, 10–14 Dec, budget PKR 80,000.
+2. Tap the trip to open the overview: 5 days, budget per day, and an empty section list.
+3. Itinerary: add "Day 1, 9:00 AM, Drive from Islamabad".
+4. People: add Ali, Sara and Usman. Expenses: add "Hotel PKR 30,000, paid by Ali, shared by all 3", and "Dinner PKR 6,000, paid by Sara".
+5. Group split shows who owes whom, e.g. "Usman pays Ali …".
+6. Fuel estimator: 600 km one way, round trip, 12 km/l, PKR 265/litre gives PKR 26,500; then "Save as expense".
+7. Packing: "Add common items" and tick a few to show the progress bar.
+8. Bookings: add the hotel with a reference number.
+9. Back on the overview: spending by category, over/under budget, and all the counts.
+10. Explain the database: 7 tables in SQLite, versioned upgrades v1→v7, and transactions for deletes and split expenses.
 
 ## Known limitations
 
