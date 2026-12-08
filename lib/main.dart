@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'database/trip_database.dart';
 import 'models/trip.dart';
+import 'screens/bookings_screen.dart';
 import 'screens/expenses_screen.dart';
 import 'screens/itinerary_screen.dart';
 import 'screens/packing_screen.dart';
@@ -89,7 +90,8 @@ class _TripsHomeState extends State<TripsHome> {
       context,
       title: 'Delete "${t.name}"?',
       message:
-          'This also deletes its itinerary, expenses, people and packing list. '
+          'This also deletes its itinerary, expenses, people, packing list '
+          'and bookings. '
           'This cannot be undone.',
     );
     if (!yes) return;
@@ -115,6 +117,11 @@ class _TripsHomeState extends State<TripsHome> {
       builder: (_) =>
           ExpensesScreen(tripId: t.id!, tripName: t.name, tripBudget: t.budget),
     ),
+  );
+
+  void openBookings(Trip t) => Navigator.push(
+    context,
+    MaterialPageRoute(builder: (_) => BookingsScreen(trip: t)),
   );
 
   void openPacking(Trip t) => Navigator.push(
@@ -175,10 +182,12 @@ class _TripsHomeState extends State<TripsHome> {
               PopupMenuButton<String>(
                 tooltip: 'Trip options',
                 onSelected: (v) {
+                  if (v == 'bookings') openBookings(t);
                   if (v == 'edit') openTripForm(t);
                   if (v == 'delete') confirmDelete(t);
                 },
                 itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'bookings', child: Text('Bookings')),
                   PopupMenuItem(value: 'edit', child: Text('Edit trip')),
                   PopupMenuItem(value: 'delete', child: Text('Delete trip')),
                 ],

@@ -13,12 +13,12 @@ TripMate is a Flutter/Dart mobile app for planning trips and tracking trip expen
 | Split expenses | When adding an expense you can choose who paid it and tick who shares it equally. The form shows each person's share ("PKR 1,000 each"), and the expense list shows "Paid by Ali · shared by 3". Expenses can also stay "Not split". |
 | Balances | A "Group split" card on the Expenses screen opens the balances screen. It shows what each person paid, their fair share, and whether they owe money or get money back, plus a short "Usman pays Ali PKR 1,300" list that settles everyone. |
 | Packing checklist | Opened from the "Packing" button on each trip. Add, edit and remove items in categories (Clothes, Toiletries, Documents, Electronics, Medicine, Other) and tick them off as you pack. Shows "X of Y packed" with a progress bar. "Add common items" fills in a starter list without adding duplicates, and "Untick all" resets the list for the trip home. |
+| Bookings | Opened from the trip's menu (⋮ → Bookings). Save hotel, bus, flight, train, car and other bookings with a reference/seat number, optional date and time, and notes (address, phone number). Listed in date order, with undated bookings last. The reference can be copied with one tap. |
 
 All screens show loading, empty and error states, plus short messages after saving or deleting.
 
 ## Planned, not implemented yet
 
-- Bookings and saved travel information
 - Fuel cost estimator (optional)
 - Trip summary with category breakdown
 
@@ -35,7 +35,7 @@ All screens show loading, empty and error states, plus short messages after savi
 lib/
   main.dart                     App start and home screen (trip list)
   database/trip_database.dart   All SQLite code: schema, upgrades, queries
-  models/                       Trip, ItineraryItem, Expense, Participant, PackingItem
+  models/                       Trip, ItineraryItem, Expense, Participant, PackingItem, Booking
   screens/                      One file per screen or form dialog
   utils/trip_helpers.dart       Validation and formatting (money, dates, times)
   utils/settlement.dart         Group split maths: balances and who pays whom
@@ -47,7 +47,7 @@ Each form is a dialog that returns the validated object. The screen that opened 
 
 ## Database
 
-- File: `tripmate.db`, schema version **6**
+- File: `tripmate.db`, schema version **7**
 - Tables:
   - `trips` (id, name, destination, startDate, endDate, budget)
   - `itinerary` (id, tripId, day, time, title, notes)
@@ -55,9 +55,10 @@ Each form is a dialog that returns the validated object. The screen that opened 
   - `participants` (id, tripId, name)
   - `expense_shares` (expenseId, participantId): who shares each split expense
   - `packing_items` (id, tripId, name, category, packed): `packed` is 0 or 1, because SQLite has no boolean type
+  - `bookings` (id, tripId, type, title, reference, date, time, notes): empty text means "not set"
 - Dates are stored as `yyyy-MM-dd` text and times as 24-hour `HH:mm` text. Older free-text values are still displayed as they were.
-- Upgrades only add tables or nullable columns, so existing data is kept: v1→v2 adds itinerary, v2→v3 adds expenses, v3→v4 adds participants, v4→v5 adds `expenses.paidBy` and `expense_shares`, v5→v6 adds `packing_items`. Old expenses get `paidBy = NULL`, meaning "not split". A fresh install runs the same upgrade steps, so new and upgraded databases are identical.
-- Deleting a trip deletes its itinerary, expenses, expense shares, participants and packing items in one transaction. Saving or deleting an expense updates its shares in the same transaction.
+- Upgrades only add tables or nullable columns, so existing data is kept: v1→v2 adds itinerary, v2→v3 adds expenses, v3→v4 adds participants, v4→v5 adds `expenses.paidBy` and `expense_shares`, v5→v6 adds `packing_items`, v6→v7 adds `bookings`. Old expenses get `paidBy = NULL`, meaning "not split". A fresh install runs the same upgrade steps, so new and upgraded databases are identical.
+- Deleting a trip deletes its itinerary, expenses, expense shares, participants, packing items and bookings in one transaction. Saving or deleting an expense updates its shares in the same transaction.
 
 ## How to run
 
@@ -72,7 +73,7 @@ flutter run        # on an Android phone or emulator
 
 ## Testing status
 
-- `flutter analyze`: no issues. `flutter test`: 68 tests pass. They cover the validation rules, formatting, form dialogs, the database upgrades (from v3, v4 and v5 to the latest), participant and split-expense storage, the packing checklist, balance and settle-up maths (including 200 randomly generated trips), trip deletion clean-up, and screen layout at 360dp phone width.
+- `flutter analyze`: no issues. `flutter test`: 80 tests pass. They cover the validation rules, formatting, form dialogs, the database upgrades (from v3, v4, v5 and v6 to the latest), participant and split-expense storage, the packing checklist, bookings, balance and settle-up maths (including 200 randomly generated trips), trip deletion clean-up, and screen layout at 360dp phone width.
 - `flutter build apk --debug` succeeds.
 - Still to do by hand on a real Android device: the full create/edit/delete flow, data surviving an app restart, and upgrading over an older installed version.
 

@@ -125,7 +125,7 @@ void main() {
       await createVersion5Database(path);
 
       final db = await TripDatabase.openAt(path);
-      expect(await db.getVersion(), 6);
+      expect(await db.getVersion(), TripDatabase.schemaVersion);
       expect(await columnsOf(db, 'packing_items'), [
         'id',
         'tripId',

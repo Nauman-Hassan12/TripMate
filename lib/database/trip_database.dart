@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 
+import '../models/booking.dart';
 import '../models/expense.dart';
 import '../models/itinerary_item.dart';
 import '../models/packing_item.dart';
@@ -17,7 +18,7 @@ class TripDatabase {
   static Future<Database>? _opening;
 
   /// The latest database version. Raise it when adding an upgrade step.
-  static const schemaVersion = 6;
+  static const schemaVersion = 7;
 
   /// Opens the database once. If several screens ask at the same moment,
   /// they all wait for the same open instead of opening it twice.
@@ -46,6 +47,7 @@ class TripDatabase {
   ///   v4 + participants (group expense splitting, part 1)
   ///   v5 + expenses.paidBy column, + expense_shares table (part 2)
   ///   v6 + packing_items (packing checklist)
+  ///   v7 + bookings (hotel, transport and other reservations)
   /// Every step only adds tables or nullable columns, so existing rows are
   /// kept. A fresh install creates v1 and then runs the same steps, so new
   /// and upgraded databases always end up identical.
@@ -127,6 +129,20 @@ class TripDatabase {
         )
       ''');
     }
+    if (oldVersion < 7) {
+      await db.execute('''
+        CREATE TABLE bookings (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          tripId INTEGER NOT NULL,
+          type TEXT NOT NULL,
+          title TEXT NOT NULL,
+          reference TEXT NOT NULL,
+          date TEXT NOT NULL,
+          time TEXT NOT NULL,
+          notes TEXT NOT NULL
+        )
+      ''');
+    }
   }
 
   Future<List<Trip>> getTrips() async => (await (await database).query(
@@ -158,6 +174,7 @@ class TripDatabase {
       await txn.delete('itinerary', where: 'tripId = ?', whereArgs: [id]);
       await txn.delete('participants', where: 'tripId = ?', whereArgs: [id]);
       await txn.delete('packing_items', where: 'tripId = ?', whereArgs: [id]);
+      await txn.delete('bookings', where: 'tripId = ?', whereArgs: [id]);
       return txn.delete('trips', where: 'id = ?', whereArgs: [id]);
     });
   }
@@ -337,4 +354,28 @@ class TripDatabase {
     where: 'tripId = ?',
     whereArgs: [tripId],
   );
+
+  /// A trip's bookings, dated ones first in date and time order.
+  Future<List<Booking>> getBookings(int tripId) async {
+    final list = (await (await database).query(
+      'bookings',
+      where: 'tripId = ?',
+      whereArgs: [tripId],
+      orderBy: 'id',
+    )).map(Booking.fromMap).toList();
+    return list..sort(compareBookings);
+  }
+
+  Future<int> addBooking(Booking b) async =>
+      (await database).insert('bookings', b.toMap());
+
+  Future<int> updateBooking(Booking b) async => (await database).update(
+    'bookings',
+    b.toMap(),
+    where: 'id = ?',
+    whereArgs: [b.id],
+  );
+
+  Future<int> deleteBooking(int id) async =>
+      (await database).delete('bookings', where: 'id = ?', whereArgs: [id]);
 }
