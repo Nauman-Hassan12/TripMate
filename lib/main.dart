@@ -8,6 +8,7 @@ import 'screens/fuel_screen.dart';
 import 'screens/itinerary_screen.dart';
 import 'screens/packing_screen.dart';
 import 'screens/trip_form_dialog.dart';
+import 'screens/trip_overview_screen.dart';
 import 'utils/trip_helpers.dart';
 import 'widgets/feedback.dart';
 
@@ -120,6 +121,11 @@ class _TripsHomeState extends State<TripsHome> {
     ),
   );
 
+  void openOverview(Trip t) => Navigator.push(
+    context,
+    MaterialPageRoute(builder: (_) => TripOverviewScreen(trip: t)),
+  );
+
   void openBookings(Trip t) => Navigator.push(
     context,
     MaterialPageRoute(builder: (_) => BookingsScreen(trip: t)),
@@ -168,75 +174,80 @@ class _TripsHomeState extends State<TripsHome> {
     ),
   );
 
+  /// Tapping the card opens the trip overview; the buttons are shortcuts.
   Widget tripCard(Trip t) => Card(
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 8, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  t.name,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: () => openOverview(t),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 8, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    t.name,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
-              ),
-              PopupMenuButton<String>(
-                tooltip: 'Trip options',
-                onSelected: (v) {
-                  if (v == 'bookings') openBookings(t);
-                  if (v == 'fuel') openFuel(t);
-                  if (v == 'edit') openTripForm(t);
-                  if (v == 'delete') confirmDelete(t);
-                },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'bookings', child: Text('Bookings')),
-                  PopupMenuItem(value: 'fuel', child: Text('Fuel estimator')),
-                  PopupMenuItem(value: 'edit', child: Text('Edit trip')),
-                  PopupMenuItem(value: 'delete', child: Text('Delete trip')),
-                ],
-              ),
-            ],
-          ),
-          infoLine(Icons.place_outlined, t.destination),
-          infoLine(
-            Icons.date_range,
-            '${formatTripDate(t.startDate)} – ${formatTripDate(t.endDate)}',
-          ),
-          infoLine(
-            Icons.account_balance_wallet_outlined,
-            'Budget: PKR ${formatMoney(t.budget)}',
-          ),
-          const SizedBox(height: 12),
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: Row(
-              children: [
-                sectionButton(
-                  Icons.event_note,
-                  'Itinerary',
-                  () => openItinerary(t),
-                ),
-                const SizedBox(width: 8),
-                sectionButton(
-                  Icons.receipt_long,
-                  'Expenses',
-                  () => openExpenses(t),
-                ),
-                const SizedBox(width: 8),
-                sectionButton(
-                  Icons.luggage_outlined,
-                  'Packing',
-                  () => openPacking(t),
+                PopupMenuButton<String>(
+                  tooltip: 'Trip options',
+                  onSelected: (v) {
+                    if (v == 'bookings') openBookings(t);
+                    if (v == 'fuel') openFuel(t);
+                    if (v == 'edit') openTripForm(t);
+                    if (v == 'delete') confirmDelete(t);
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'bookings', child: Text('Bookings')),
+                    PopupMenuItem(value: 'fuel', child: Text('Fuel estimator')),
+                    PopupMenuItem(value: 'edit', child: Text('Edit trip')),
+                    PopupMenuItem(value: 'delete', child: Text('Delete trip')),
+                  ],
                 ),
               ],
             ),
-          ),
-        ],
+            infoLine(Icons.place_outlined, t.destination),
+            infoLine(
+              Icons.date_range,
+              '${formatTripDate(t.startDate)} – ${formatTripDate(t.endDate)}',
+            ),
+            infoLine(
+              Icons.account_balance_wallet_outlined,
+              'Budget: PKR ${formatMoney(t.budget)}',
+            ),
+            const SizedBox(height: 12),
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Row(
+                children: [
+                  sectionButton(
+                    Icons.event_note,
+                    'Itinerary',
+                    () => openItinerary(t),
+                  ),
+                  const SizedBox(width: 8),
+                  sectionButton(
+                    Icons.receipt_long,
+                    'Expenses',
+                    () => openExpenses(t),
+                  ),
+                  const SizedBox(width: 8),
+                  sectionButton(
+                    Icons.luggage_outlined,
+                    'Packing',
+                    () => openPacking(t),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     ),
   );
@@ -272,7 +283,18 @@ class _TripsHomeState extends State<TripsHome> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                if (trips.isEmpty) emptyView() else ...trips.map(tripCard),
+                if (trips.isEmpty)
+                  emptyView()
+                else ...[
+                  const Padding(
+                    padding: EdgeInsets.only(left: 4, bottom: 8),
+                    child: Text(
+                      'Tap a trip to see its overview, budget and bookings.',
+                      style: TextStyle(color: Colors.grey),
+                    ),
+                  ),
+                  ...trips.map(tripCard),
+                ],
               ],
             ),
     );
