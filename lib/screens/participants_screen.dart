@@ -4,6 +4,7 @@ import '../database/trip_database.dart';
 import '../models/participant.dart';
 import '../utils/trip_helpers.dart';
 import '../widgets/feedback.dart' as feedback;
+import '../widgets/animations.dart';
 
 /// Lists the people sharing a trip's costs. Used later for splitting expenses.
 class ParticipantsScreen extends StatefulWidget {
@@ -140,22 +141,25 @@ class _ParticipantsScreenState extends State<ParticipantsScreen> {
         : ListView(
             padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
             children: [
-              for (final p in people)
-                Card(
-                  child: ListTile(
-                    leading: CircleAvatar(
-                      child: Text(p.name.characters.first.toUpperCase()),
-                    ),
-                    title: Text(p.name),
-                    trailing: PopupMenuButton<String>(
-                      onSelected: (v) {
-                        if (v == 'edit') openForm(p);
-                        if (v == 'delete') confirmDelete(p);
-                      },
-                      itemBuilder: (_) => const [
-                        PopupMenuItem(value: 'edit', child: Text('Rename')),
-                        PopupMenuItem(value: 'delete', child: Text('Remove')),
-                      ],
+              for (final (i, p) in people.indexed)
+                FadeSlideIn(
+                  index: i,
+                  child: Card(
+                    child: ListTile(
+                      leading: CircleAvatar(
+                        child: Text(p.name.characters.first.toUpperCase()),
+                      ),
+                      title: Text(p.name),
+                      trailing: PopupMenuButton<String>(
+                        onSelected: (v) {
+                          if (v == 'edit') openForm(p);
+                          if (v == 'delete') confirmDelete(p);
+                        },
+                        itemBuilder: (_) => const [
+                          PopupMenuItem(value: 'edit', child: Text('Rename')),
+                          PopupMenuItem(value: 'delete', child: Text('Remove')),
+                        ],
+                      ),
                     ),
                   ),
                 ),

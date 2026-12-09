@@ -11,6 +11,7 @@ import 'fuel_screen.dart';
 import 'itinerary_screen.dart';
 import 'packing_screen.dart';
 import 'participants_screen.dart';
+import '../widgets/animations.dart';
 
 /// One page for a trip: its dates, budget, spending by category, and a
 /// link with live counts to every part of the trip. Counts are reloaded
@@ -87,7 +88,11 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
               overflow: TextOverflow.ellipsis,
               style: sceneTitleStyle,
             ),
-            background: TripScene(trip: trip, animate: true),
+            // Same picture as the trip card: it grows from the card.
+            background: Hero(
+              tag: tripHeroTag(trip.id),
+              child: TripScene(trip: trip),
+            ),
           ),
         ),
         if (loadError != null)
@@ -102,10 +107,13 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
             padding: const EdgeInsets.all(12),
             sliver: SliverList.list(
               children: [
-                detailsCard(summary!),
-                budgetCard(summary!),
-                if (summary!.byCategory.isNotEmpty) categoryCard(summary!),
-                sectionsCard(summary!),
+                for (final (i, card) in [
+                  detailsCard(summary!),
+                  budgetCard(summary!),
+                  if (summary!.byCategory.isNotEmpty) categoryCard(summary!),
+                  sectionsCard(summary!),
+                ].indexed)
+                  FadeSlideIn(index: i, child: card),
               ],
             ),
           ),
@@ -223,11 +231,7 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
                     ],
                   ),
                   const SizedBox(height: 4),
-                  LinearProgressIndicator(
-                    value: c.share,
-                    minHeight: 6,
-                    borderRadius: BorderRadius.circular(3),
-                  ),
+                  AnimatedBar(value: c.share, minHeight: 6),
                 ],
               ),
             ),

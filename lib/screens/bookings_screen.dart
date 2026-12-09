@@ -7,6 +7,7 @@ import '../models/trip.dart';
 import '../utils/trip_helpers.dart';
 import '../widgets/feedback.dart' as feedback;
 import 'booking_form_dialog.dart';
+import '../widgets/animations.dart';
 
 /// Icon shown for each booking type.
 IconData bookingIcon(String type) => switch (type) {
@@ -125,25 +126,39 @@ class _BookingsScreenState extends State<BookingsScreen> {
       icon: const Icon(Icons.add),
       label: const Text('Add booking'),
     ),
-    body: loading
-        ? const Center(child: CircularProgressIndicator())
-        : loadError != null
-        ? errorView()
-        : bookings.isEmpty
-        ? const Center(
-            child: Padding(
-              padding: EdgeInsets.all(24),
-              child: Text(
-                'No bookings yet.\nSave hotel, bus, flight and other '
-                'booking details here so they are easy to find offline.',
-                textAlign: TextAlign.center,
+    body: smoothSwitch(
+      KeyedSubtree(
+        key: ValueKey(
+          loading
+              ? 'loading'
+              : loadError != null
+              ? 'error'
+              : 'ready',
+        ),
+        child: loading
+            ? const Center(child: CircularProgressIndicator())
+            : loadError != null
+            ? errorView()
+            : bookings.isEmpty
+            ? const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text(
+                    'No bookings yet.\nSave hotel, bus, flight and other '
+                    'booking details here so they are easy to find offline.',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              )
+            : ListView(
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
+                children: [
+                  for (final (i, b) in bookings.indexed)
+                    FadeSlideIn(index: i, child: bookingCard(b)),
+                ],
               ),
-            ),
-          )
-        : ListView(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
-            children: bookings.map(bookingCard).toList(),
-          ),
+      ),
+    ),
   );
 
   Widget bookingCard(Booking b) {

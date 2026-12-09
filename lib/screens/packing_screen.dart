@@ -4,6 +4,7 @@ import '../database/trip_database.dart';
 import '../models/packing_item.dart';
 import '../widgets/feedback.dart' as feedback;
 import 'packing_item_dialog.dart';
+import '../widgets/animations.dart';
 
 /// A trip's packing checklist: items grouped by category, ticked off as
 /// they are packed, with an "X of Y packed" progress bar at the top.
@@ -184,13 +185,24 @@ class _PackingScreenState extends State<PackingScreen> {
       icon: const Icon(Icons.add),
       label: const Text('Add item'),
     ),
-    body: loading
-        ? const Center(child: CircularProgressIndicator())
-        : loadError != null
-        ? errorView()
-        : items.isEmpty
-        ? emptyView()
-        : listView(),
+    body: smoothSwitch(
+      KeyedSubtree(
+        key: ValueKey(
+          loading
+              ? 'loading'
+              : loadError != null
+              ? 'error'
+              : 'ready',
+        ),
+        child: loading
+            ? const Center(child: CircularProgressIndicator())
+            : loadError != null
+            ? errorView()
+            : items.isEmpty
+            ? emptyView()
+            : listView(),
+      ),
+    ),
   );
 
   Widget listView() => ListView(
@@ -202,8 +214,9 @@ class _PackingScreenState extends State<PackingScreen> {
           padding: const EdgeInsets.fromLTRB(4, 16, 4, 4),
           child: Text(category, style: Theme.of(context).textTheme.titleSmall),
         ),
-        for (final item in items.where((i) => categoryOf(i) == category))
-          itemCard(item),
+        for (final (i, item)
+            in items.where((i) => categoryOf(i) == category).indexed)
+          FadeSlideIn(index: i, child: itemCard(item)),
       ],
     ],
   );
@@ -232,10 +245,8 @@ class _PackingScreenState extends State<PackingScreen> {
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 8),
-            LinearProgressIndicator(
+            AnimatedBar(
               value: packed / items.length,
-              minHeight: 8,
-              borderRadius: BorderRadius.circular(4),
               color: done ? Colors.green : scheme.primary,
             ),
           ],
@@ -252,14 +263,19 @@ class _PackingScreenState extends State<PackingScreen> {
             value: item.packed,
             onChanged: (v) => togglePacked(item, v ?? false),
             controlAffinity: ListTileControlAffinity.leading,
-            title: Text(
-              item.name,
-              style: item.packed
-                  ? const TextStyle(
-                      decoration: TextDecoration.lineThrough,
-                      color: Colors.grey,
-                    )
-                  : null,
+            // Crossing out fades in smoothly when the item is ticked.
+            title: AnimatedDefaultTextStyle(
+              duration: const Duration(milliseconds: 250),
+              style: DefaultTextStyle.of(context).style.copyWith(
+                fontSize: 16,
+                decoration: item.packed
+                    ? TextDecoration.lineThrough
+                    : TextDecoration.none,
+                color: item.packed
+                    ? Colors.grey
+                    : Theme.of(context).colorScheme.onSurface,
+              ),
+              child: Text(item.name),
             ),
           ),
         ),

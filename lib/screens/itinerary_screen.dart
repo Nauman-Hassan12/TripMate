@@ -6,6 +6,7 @@ import '../models/trip.dart';
 import '../utils/trip_helpers.dart';
 import '../widgets/feedback.dart';
 import 'activity_form_dialog.dart';
+import '../widgets/animations.dart';
 
 class ItineraryScreen extends StatefulWidget {
   final Trip trip;
@@ -174,7 +175,10 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
     }
     return ListView(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 88),
-      children: groupedByDay(),
+      children: [
+        for (final (i, w) in groupedByDay().indexed)
+          FadeSlideIn(index: i, child: w),
+      ],
     );
   }
 
@@ -195,6 +199,17 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
       icon: const Icon(Icons.add),
       label: const Text('Activity'),
     ),
-    body: body(),
+    body: smoothSwitch(
+      KeyedSubtree(
+        key: ValueKey(
+          loading
+              ? 'loading'
+              : loadError != null
+              ? 'error'
+              : 'ready',
+        ),
+        child: body(),
+      ),
+    ),
   );
 }

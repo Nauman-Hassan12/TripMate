@@ -13,6 +13,7 @@ import 'utils/trip_helpers.dart';
 import 'widgets/feedback.dart';
 import 'widgets/landscape_scene.dart';
 import 'widgets/trip_scene.dart';
+import 'widgets/animations.dart';
 
 void main() => runApp(const TripMate());
 
@@ -26,6 +27,13 @@ class TripMate extends StatelessWidget {
     theme: ThemeData(
       useMaterial3: true,
       colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff176b5b)),
+      // The same smooth fade-and-slide between screens on every platform.
+      pageTransitionsTheme: PageTransitionsTheme(
+        builders: {
+          for (final p in TargetPlatform.values)
+            p: const FadeForwardsPageTransitionsBuilder(),
+        },
+      ),
     ),
     home: const TripsHome(),
   );
@@ -207,7 +215,10 @@ class _TripsHomeState extends State<TripsHome> {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                TripScene(trip: t),
+                Hero(
+                  tag: tripHeroTag(t.id),
+                  child: TripScene(trip: t),
+                ),
                 Positioned(
                   left: 16,
                   right: 56,
@@ -280,31 +291,43 @@ class _TripsHomeState extends State<TripsHome> {
         icon: const Icon(Icons.add),
         label: const Text('New trip'),
       ),
-      body: busy
-          ? const Center(child: CircularProgressIndicator())
-          : loadError != null
-          ? errorView()
-          : ListView(
-              // Extra bottom space so the last card is not hidden by the
-              // "New trip" button.
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
-              children: [
-                headerCard(totalBudget),
-                const SizedBox(height: 16),
-                if (trips.isEmpty)
-                  emptyView()
-                else ...[
-                  const Padding(
-                    padding: EdgeInsets.only(left: 4, bottom: 8),
-                    child: Text(
-                      'Tap a trip to see its overview, budget and bookings.',
-                      style: TextStyle(color: Colors.grey),
-                    ),
-                  ),
-                  ...trips.map(tripCard),
-                ],
-              ],
-            ),
+      body: smoothSwitch(
+        KeyedSubtree(
+          key: ValueKey(
+            busy
+                ? 'loading'
+                : loadError != null
+                ? 'error'
+                : 'ready',
+          ),
+          child: busy
+              ? const Center(child: CircularProgressIndicator())
+              : loadError != null
+              ? errorView()
+              : ListView(
+                  // Extra bottom space so the last card is not hidden by the
+                  // "New trip" button.
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
+                  children: [
+                    headerCard(totalBudget),
+                    const SizedBox(height: 16),
+                    if (trips.isEmpty)
+                      emptyView()
+                    else ...[
+                      const Padding(
+                        padding: EdgeInsets.only(left: 4, bottom: 8),
+                        child: Text(
+                          'Tap a trip to see its overview, budget and bookings.',
+                          style: TextStyle(color: Colors.grey),
+                        ),
+                      ),
+                      for (final (i, t) in trips.indexed)
+                        FadeSlideIn(index: i, child: tripCard(t)),
+                    ],
+                  ],
+                ),
+        ),
+      ),
     );
   }
 

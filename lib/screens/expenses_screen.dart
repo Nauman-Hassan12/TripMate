@@ -8,6 +8,7 @@ import '../widgets/feedback.dart';
 import 'balances_screen.dart';
 import 'expense_form_dialog.dart';
 import 'participants_screen.dart';
+import '../widgets/animations.dart';
 
 class ExpensesScreen extends StatefulWidget {
   final int tripId;
@@ -185,13 +186,12 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
             const SizedBox(height: 8),
             // A zero budget has no meaningful percentage: show the bar full
             // once anything is spent, instead of dividing by zero.
-            LinearProgressIndicator(
+            AnimatedBar(
               value: budget <= 0
                   ? (totalSpent > 0 ? 1 : 0)
                   : (totalSpent / budget).clamp(0.0, 1.0),
               color: over ? error : null,
               minHeight: 6,
-              borderRadius: BorderRadius.circular(3),
             ),
             if (over)
               Padding(
@@ -276,7 +276,10 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
               : ListView.builder(
                   padding: const EdgeInsets.only(bottom: 88),
                   itemCount: expenses.length,
-                  itemBuilder: (_, index) => expenseCard(expenses[index]),
+                  itemBuilder: (_, index) => FadeSlideIn(
+                    index: index,
+                    child: expenseCard(expenses[index]),
+                  ),
                 ),
         ),
       ],
@@ -300,7 +303,18 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
       icon: const Icon(Icons.add),
       label: const Text('Add expense'),
     ),
-    body: body(),
+    body: smoothSwitch(
+      KeyedSubtree(
+        key: ValueKey(
+          loading
+              ? 'loading'
+              : loadError != null
+              ? 'error'
+              : 'ready',
+        ),
+        child: body(),
+      ),
+    ),
   );
 
   Widget _summary(String label, String value, {Color? color}) => Padding(

@@ -5,6 +5,7 @@ import '../models/expense.dart';
 import '../models/participant.dart';
 import '../utils/settlement.dart';
 import '../utils/trip_helpers.dart';
+import '../widgets/animations.dart';
 
 /// Shows what each person paid and owes for a trip, and who should pay whom
 /// to settle up. Read-only: it is calculated from the split expenses.
@@ -197,9 +198,11 @@ class _BalancesScreenState extends State<BalancesScreen> {
             ),
           )
         else
-          ...transfers.map(transferCard),
+          for (final (i, t) in transfers.indexed)
+            FadeSlideIn(index: i, child: transferCard(t)),
         sectionTitle('Each person'),
-        ...balances.map(balanceCard),
+        for (final (i, b) in balances.indexed)
+          FadeSlideIn(index: i, child: balanceCard(b)),
         const Padding(
           padding: EdgeInsets.fromLTRB(4, 12, 4, 0),
           child: Text(
