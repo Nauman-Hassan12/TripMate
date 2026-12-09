@@ -4,6 +4,7 @@ import '../database/trip_database.dart';
 import '../models/trip.dart';
 import '../utils/trip_helpers.dart';
 import '../utils/trip_summary.dart';
+import '../widgets/trip_scene.dart';
 import 'bookings_screen.dart';
 import 'expenses_screen.dart';
 import 'fuel_screen.dart';
@@ -66,20 +67,50 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(trip.name)),
-    body: loadError != null
-        ? errorView()
-        : summary == null
-        ? const Center(child: CircularProgressIndicator())
-        : ListView(
-            padding: const EdgeInsets.all(12),
-            children: [
-              detailsCard(summary!),
-              budgetCard(summary!),
-              if (summary!.byCategory.isNotEmpty) categoryCard(summary!),
-              sectionsCard(summary!),
-            ],
+    body: CustomScrollView(
+      slivers: [
+        SliverAppBar(
+          pinned: true,
+          expandedHeight: 200,
+          foregroundColor: Colors.white,
+          backgroundColor: Theme.of(context).colorScheme.primary,
+          flexibleSpace: FlexibleSpaceBar(
+            expandedTitleScale: 1.25,
+            titlePadding: const EdgeInsetsDirectional.only(
+              start: 56,
+              end: 16,
+              bottom: 14,
+            ),
+            title: Text(
+              trip.name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: sceneTitleStyle,
+            ),
+            background: TripScene(trip: trip, animate: true),
           ),
+        ),
+        if (loadError != null)
+          SliverFillRemaining(hasScrollBody: false, child: errorView())
+        else if (summary == null)
+          const SliverFillRemaining(
+            hasScrollBody: false,
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else
+          SliverPadding(
+            padding: const EdgeInsets.all(12),
+            sliver: SliverList.list(
+              children: [
+                detailsCard(summary!),
+                budgetCard(summary!),
+                if (summary!.byCategory.isNotEmpty) categoryCard(summary!),
+                sectionsCard(summary!),
+              ],
+            ),
+          ),
+      ],
+    ),
   );
 
   Widget detailsCard(TripSummary s) => Card(

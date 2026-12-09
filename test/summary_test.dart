@@ -233,6 +233,8 @@ void main() {
       expect(find.text('PKR 25,000 · 45%'), findsOneWidget);
       expect(tester.takeException(), isNull); // no overflow at 360dp
 
+      // The section list is further down; scroll to it.
+      await tester.scrollUntilVisible(find.text('Fuel estimator'), 300);
       expect(find.text('2 expenses · PKR 55,000'), findsOneWidget);
       expect(find.text('1 person'), findsOneWidget);
       expect(find.text('No items yet'), findsOneWidget);

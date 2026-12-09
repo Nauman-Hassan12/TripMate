@@ -11,6 +11,8 @@ import 'screens/trip_form_dialog.dart';
 import 'screens/trip_overview_screen.dart';
 import 'utils/trip_helpers.dart';
 import 'widgets/feedback.dart';
+import 'widgets/landscape_scene.dart';
+import 'widgets/trip_scene.dart';
 
 void main() => runApp(const TripMate());
 
@@ -174,80 +176,96 @@ class _TripsHomeState extends State<TripsHome> {
     ),
   );
 
+  Widget tripMenu(Trip t) => PopupMenuButton<String>(
+    tooltip: 'Trip options',
+    iconColor: Colors.white,
+    style: IconButton.styleFrom(backgroundColor: Colors.black26),
+    onSelected: (v) {
+      if (v == 'bookings') openBookings(t);
+      if (v == 'fuel') openFuel(t);
+      if (v == 'edit') openTripForm(t);
+      if (v == 'delete') confirmDelete(t);
+    },
+    itemBuilder: (_) => const [
+      PopupMenuItem(value: 'bookings', child: Text('Bookings')),
+      PopupMenuItem(value: 'fuel', child: Text('Fuel estimator')),
+      PopupMenuItem(value: 'edit', child: Text('Edit trip')),
+      PopupMenuItem(value: 'delete', child: Text('Delete trip')),
+    ],
+  );
+
   /// Tapping the card opens the trip overview; the buttons are shortcuts.
   Widget tripCard(Trip t) => Card(
     clipBehavior: Clip.antiAlias,
     child: InkWell(
       onTap: () => openOverview(t),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 8, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: 120,
+            child: Stack(
+              fit: StackFit.expand,
               children: [
-                Expanded(
+                TripScene(trip: t),
+                Positioned(
+                  left: 16,
+                  right: 56,
+                  bottom: 12,
                   child: Text(
                     t.name,
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: sceneTitleStyle.copyWith(fontSize: 20),
                   ),
                 ),
-                PopupMenuButton<String>(
-                  tooltip: 'Trip options',
-                  onSelected: (v) {
-                    if (v == 'bookings') openBookings(t);
-                    if (v == 'fuel') openFuel(t);
-                    if (v == 'edit') openTripForm(t);
-                    if (v == 'delete') confirmDelete(t);
-                  },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(value: 'bookings', child: Text('Bookings')),
-                    PopupMenuItem(value: 'fuel', child: Text('Fuel estimator')),
-                    PopupMenuItem(value: 'edit', child: Text('Edit trip')),
-                    PopupMenuItem(value: 'delete', child: Text('Delete trip')),
-                  ],
+                Positioned(top: 4, right: 4, child: tripMenu(t)),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 8, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                infoLine(Icons.place_outlined, t.destination),
+                infoLine(
+                  Icons.date_range,
+                  '${formatTripDate(t.startDate)} – ${formatTripDate(t.endDate)}',
+                ),
+                infoLine(
+                  Icons.account_balance_wallet_outlined,
+                  'Budget: PKR ${formatMoney(t.budget)}',
+                ),
+                const SizedBox(height: 12),
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: Row(
+                    children: [
+                      sectionButton(
+                        Icons.event_note,
+                        'Itinerary',
+                        () => openItinerary(t),
+                      ),
+                      const SizedBox(width: 8),
+                      sectionButton(
+                        Icons.receipt_long,
+                        'Expenses',
+                        () => openExpenses(t),
+                      ),
+                      const SizedBox(width: 8),
+                      sectionButton(
+                        Icons.luggage_outlined,
+                        'Packing',
+                        () => openPacking(t),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
-            infoLine(Icons.place_outlined, t.destination),
-            infoLine(
-              Icons.date_range,
-              '${formatTripDate(t.startDate)} – ${formatTripDate(t.endDate)}',
-            ),
-            infoLine(
-              Icons.account_balance_wallet_outlined,
-              'Budget: PKR ${formatMoney(t.budget)}',
-            ),
-            const SizedBox(height: 12),
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: Row(
-                children: [
-                  sectionButton(
-                    Icons.event_note,
-                    'Itinerary',
-                    () => openItinerary(t),
-                  ),
-                  const SizedBox(width: 8),
-                  sectionButton(
-                    Icons.receipt_long,
-                    'Expenses',
-                    () => openExpenses(t),
-                  ),
-                  const SizedBox(width: 8),
-                  sectionButton(
-                    Icons.luggage_outlined,
-                    'Packing',
-                    () => openPacking(t),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     ),
   );
@@ -271,17 +289,7 @@ class _TripsHomeState extends State<TripsHome> {
               // "New trip" button.
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
               children: [
-                Container(
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: const Color(0xff176b5b),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    'Trips: ${trips.length}\nCombined budget: PKR ${formatMoney(totalBudget)}',
-                    style: const TextStyle(color: Colors.white, fontSize: 18),
-                  ),
-                ),
+                headerCard(totalBudget),
                 const SizedBox(height: 16),
                 if (trips.isEmpty)
                   emptyView()
@@ -299,6 +307,40 @@ class _TripsHomeState extends State<TripsHome> {
             ),
     );
   }
+
+  /// The green landscape at the top of the home screen, with totals.
+  Widget headerCard(double totalBudget) => ClipRRect(
+    borderRadius: BorderRadius.circular(20),
+    child: SizedBox(
+      height: 150,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          const LandscapeScene(seed: 2201, palette: 3, animate: true),
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0x00000000), Color(0x88000000)],
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(20),
+            child: Align(
+              alignment: Alignment.bottomLeft,
+              child: Text(
+                'Trips: ${trips.length}\n'
+                'Combined budget: PKR ${formatMoney(totalBudget)}',
+                style: sceneTitleStyle.copyWith(fontSize: 18),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 
   Widget emptyView() => const Padding(
     padding: EdgeInsets.symmetric(vertical: 48),
