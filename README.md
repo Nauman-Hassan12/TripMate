@@ -17,6 +17,21 @@ TripMate is a Flutter/Dart mobile app for planning trips and tracking trip expen
 | Trip overview (summary) | Tap a trip card to open it. Shows the dates and trip length ("5 days"), budget, spent, remaining or over budget, budget per day and average spending per day, spending by category (amount, percentage and bar, largest first), and a link to every section with live counts: activities, expenses, people, "3 of 10 packed", bookings (with the first dated one) and the fuel estimator. Counts refresh when you come back from a section. |
 | Fuel estimator | Opened from the trip's menu (⋮ → Fuel estimator). Enter the one-way distance, car mileage (km per litre) and fuel price; it shows total distance, litres, cost and cost per person, updating as you type. "Round trip" doubles the distance. "Save as expense" adds the cost to the trip's expenses under Transport. |
 
+## Look and feel
+
+- **Landscape pictures:** every trip gets its own mountain-and-lake scene, painted in code (`widgets/landscape_scene.dart`). It needs no image files or internet, and the same trip always gets the same picture.
+- **Trip status:** each card shows a label such as "In 12 days", "Starts tomorrow", "Day 2 of 4" or "Finished", plus the trip length. The home header shows the current or next trip.
+- **Home order:** trips happening now come first, then upcoming trips (soonest first), then finished ones.
+- **Animations:**
+  - The trip picture grows from the card into the overview.
+  - Lists fade and slide in.
+  - Screens cross-fade between loading and content.
+  - Progress bars glide.
+  - Packed items get crossed out smoothly.
+
+  Every animation plays once and then stops (`widgets/animations.dart`).
+- **Sideways phones and tablets:** trip cards and the overview switch to two columns, and the headers get shorter.
+
 All screens show loading, empty and error states, plus short messages after saving or deleting.
 
 ## How balances are calculated

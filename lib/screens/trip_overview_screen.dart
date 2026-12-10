@@ -72,7 +72,8 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
       slivers: [
         SliverAppBar(
           pinned: true,
-          expandedHeight: 200,
+          // Shorter picture when the phone is sideways.
+          expandedHeight: MediaQuery.sizeOf(context).height < 500 ? 120 : 200,
           foregroundColor: Colors.white,
           backgroundColor: Theme.of(context).colorScheme.primary,
           flexibleSpace: FlexibleSpaceBar(
@@ -105,16 +106,41 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
         else
           SliverPadding(
             padding: const EdgeInsets.all(12),
-            sliver: SliverList.list(
-              children: [
-                for (final (i, card) in [
+            sliver: SliverLayoutBuilder(
+              builder: (context, box) {
+                final cards = [
                   detailsCard(summary!),
                   budgetCard(summary!),
                   if (summary!.byCategory.isNotEmpty) categoryCard(summary!),
                   sectionsCard(summary!),
-                ].indexed)
-                  FadeSlideIn(index: i, child: card),
-              ],
+                ];
+                // Wide screen (phone sideways, tablet): two columns.
+                if (box.crossAxisExtent >= 700) {
+                  final half = (cards.length / 2).ceil();
+                  Widget column(Iterable<Widget> list, int first) => Column(
+                    children: [
+                      for (final (i, card) in list.indexed)
+                        FadeSlideIn(index: first + i, child: card),
+                    ],
+                  );
+                  return SliverToBoxAdapter(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: column(cards.take(half), 0)),
+                        const SizedBox(width: 8),
+                        Expanded(child: column(cards.skip(half), half)),
+                      ],
+                    ),
+                  );
+                }
+                return SliverList.list(
+                  children: [
+                    for (final (i, card) in cards.indexed)
+                      FadeSlideIn(index: i, child: card),
+                  ],
+                );
+              },
             ),
           ),
       ],
@@ -144,6 +170,17 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
             '${formatTripDate(trip.startDate)} – ${formatTripDate(trip.endDate)}'
             '${s.days == null ? '' : ' · ${s.days} day${s.days == 1 ? '' : 's'}'}',
           ),
+          if (tripStatus(trip, DateTime.now()) case final status?)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                status.label,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.primary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
         ],
       ),
     ),

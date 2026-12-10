@@ -110,3 +110,65 @@ class TripSummary {
     );
   }
 }
+
+enum TripPhase { upcoming, ongoing, finished }
+
+/// Where a trip is in time, with a short friendly label.
+class TripStatus {
+  final TripPhase phase;
+  final String label;
+
+  const TripStatus(this.phase, this.label);
+}
+
+DateTime _dateOnly(DateTime d) => DateTime.utc(d.year, d.month, d.day);
+
+/// "In 12 days", "Starts tomorrow", "Starts today", "Day 2 of 4" or
+/// "Finished". Null when the trip's dates are not set.
+TripStatus? tripStatus(Trip trip, DateTime today) {
+  final start = parseStorageDate(trip.startDate);
+  final end = parseStorageDate(trip.endDate);
+  final days = tripDays(trip.startDate, trip.endDate);
+  if (start == null || end == null || days == null) return null;
+  final now = _dateOnly(today);
+  final s = _dateOnly(start), e = _dateOnly(end);
+  if (now.isBefore(s)) {
+    final until = s.difference(now).inDays;
+    return TripStatus(
+      TripPhase.upcoming,
+      until == 1 ? 'Starts tomorrow' : 'In $until days',
+    );
+  }
+  if (now.isAfter(e)) return const TripStatus(TripPhase.finished, 'Finished');
+  final dayNo = now.difference(s).inDays + 1;
+  return TripStatus(
+    TripPhase.ongoing,
+    dayNo == 1 ? 'Starts today' : 'Day $dayNo of $days',
+  );
+}
+
+/// Home screen order: trips happening now, then upcoming trips (soonest
+/// first), then finished trips (most recent first), then trips without
+/// dates (newest first).
+int compareTripsForHome(Trip a, Trip b, DateTime today) {
+  int rank(Trip t) => switch (tripStatus(t, today)?.phase) {
+    TripPhase.ongoing => 0,
+    TripPhase.upcoming => 1,
+    TripPhase.finished => 2,
+    null => 3,
+  };
+  final byRank = rank(a).compareTo(rank(b));
+  if (byRank != 0) return byRank;
+  final newest = (b.id ?? 0).compareTo(a.id ?? 0);
+  return switch (rank(a)) {
+    0 || 1 =>
+      a.startDate.compareTo(b.startDate) != 0
+          ? a.startDate.compareTo(b.startDate)
+          : newest,
+    2 =>
+      b.endDate.compareTo(a.endDate) != 0
+          ? b.endDate.compareTo(a.endDate)
+          : newest,
+    _ => newest,
+  };
+}

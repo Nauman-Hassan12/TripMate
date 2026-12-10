@@ -10,6 +10,7 @@ import 'screens/packing_screen.dart';
 import 'screens/trip_form_dialog.dart';
 import 'screens/trip_overview_screen.dart';
 import 'utils/trip_helpers.dart';
+import 'utils/trip_summary.dart';
 import 'widgets/feedback.dart';
 import 'widgets/landscape_scene.dart';
 import 'widgets/trip_scene.dart';
@@ -62,7 +63,9 @@ class _TripsHomeState extends State<TripsHome> {
       final result = await TripDatabase.instance.getTrips();
       if (!mounted) return;
       setState(() {
-        trips = result;
+        // Trips happening now first, then upcoming, then finished.
+        final today = DateTime.now();
+        trips = result..sort((a, b) => compareTripsForHome(a, b, today));
         busy = false;
         loadError = null;
       });
@@ -231,6 +234,7 @@ class _TripsHomeState extends State<TripsHome> {
                   ),
                 ),
                 Positioned(top: 4, right: 4, child: tripMenu(t)),
+                Positioned(top: 10, left: 12, child: statusChip(t)),
               ],
             ),
           ),
@@ -242,7 +246,8 @@ class _TripsHomeState extends State<TripsHome> {
                 infoLine(Icons.place_outlined, t.destination),
                 infoLine(
                   Icons.date_range,
-                  '${formatTripDate(t.startDate)} – ${formatTripDate(t.endDate)}',
+                  '${formatTripDate(t.startDate)} – ${formatTripDate(t.endDate)}'
+                  '${lengthText(t)}',
                 ),
                 infoLine(
                   Icons.account_balance_wallet_outlined,
@@ -281,6 +286,66 @@ class _TripsHomeState extends State<TripsHome> {
     ),
   );
 
+  /// " · 5 days", or "" when the dates are not set.
+  String lengthText(Trip t) {
+    final days = tripDays(t.startDate, t.endDate);
+    return days == null ? '' : ' · $days day${days == 1 ? '' : 's'}';
+  }
+
+  /// A small coloured label on the trip picture: "In 12 days",
+  /// "Day 2 of 4", "Finished". Nothing when the dates are not set.
+  Widget statusChip(Trip t) {
+    final status = tripStatus(t, DateTime.now());
+    if (status == null) return const SizedBox.shrink();
+    final (color, icon) = switch (status.phase) {
+      TripPhase.ongoing => (const Color(0xff2e7d32), Icons.explore),
+      TripPhase.upcoming => (const Color(0xff176b5b), Icons.schedule),
+      TripPhase.finished => (const Color(0xff616161), Icons.check_circle),
+    };
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.9),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 14, color: Colors.white),
+            const SizedBox(width: 4),
+            Text(
+              status.label,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// One column on a phone held upright; two when there is room
+  /// (phone turned sideways, or a tablet).
+  Widget tripList(double width) {
+    final columns = width >= 640 ? 2 : 1;
+    const gap = 8.0;
+    final cardWidth = (width - 32 - gap * (columns - 1)) / columns;
+    return Wrap(
+      spacing: gap,
+      children: [
+        for (final (i, t) in trips.indexed)
+          SizedBox(
+            width: cardWidth,
+            child: FadeSlideIn(index: i, child: tripCard(t)),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final totalBudget = trips.fold<double>(0, (a, t) => a + t.budget);
@@ -304,27 +369,28 @@ class _TripsHomeState extends State<TripsHome> {
               ? const Center(child: CircularProgressIndicator())
               : loadError != null
               ? errorView()
-              : ListView(
-                  // Extra bottom space so the last card is not hidden by the
-                  // "New trip" button.
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
-                  children: [
-                    headerCard(totalBudget),
-                    const SizedBox(height: 16),
-                    if (trips.isEmpty)
-                      emptyView()
-                    else ...[
-                      const Padding(
-                        padding: EdgeInsets.only(left: 4, bottom: 8),
-                        child: Text(
-                          'Tap a trip to see its overview, budget and bookings.',
-                          style: TextStyle(color: Colors.grey),
+              : LayoutBuilder(
+                  builder: (context, box) => ListView(
+                    // Extra bottom space so the last card is not hidden by the
+                    // "New trip" button.
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
+                    children: [
+                      headerCard(totalBudget, wide: box.maxWidth >= 640),
+                      const SizedBox(height: 16),
+                      if (trips.isEmpty)
+                        emptyView()
+                      else ...[
+                        const Padding(
+                          padding: EdgeInsets.only(left: 4, bottom: 8),
+                          child: Text(
+                            'Tap a trip to see its overview, budget and bookings.',
+                            style: TextStyle(color: Colors.grey),
+                          ),
                         ),
-                      ),
-                      for (final (i, t) in trips.indexed)
-                        FadeSlideIn(index: i, child: tripCard(t)),
+                        tripList(box.maxWidth),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
         ),
       ),
@@ -332,10 +398,10 @@ class _TripsHomeState extends State<TripsHome> {
   }
 
   /// The green landscape at the top of the home screen, with totals.
-  Widget headerCard(double totalBudget) => ClipRRect(
+  Widget headerCard(double totalBudget, {bool wide = false}) => ClipRRect(
     borderRadius: BorderRadius.circular(20),
     child: SizedBox(
-      height: 150,
+      height: wide ? 120 : 150,
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -350,13 +416,29 @@ class _TripsHomeState extends State<TripsHome> {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.all(20),
-            child: Align(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+            // Shrinks the text a little if the header is short (sideways).
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
               alignment: Alignment.bottomLeft,
-              child: Text(
-                'Trips: ${trips.length}\n'
-                'Combined budget: PKR ${formatMoney(totalBudget)}',
-                style: sceneTitleStyle.copyWith(fontSize: 18),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Trips: ${trips.length}\n'
+                    'Combined budget: PKR ${formatMoney(totalBudget)}',
+                    style: sceneTitleStyle.copyWith(fontSize: 18),
+                  ),
+                  if (nextTripText() case final next?)
+                    Text(
+                      next,
+                      style: sceneTitleStyle.copyWith(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                ],
               ),
             ),
           ),
@@ -365,17 +447,44 @@ class _TripsHomeState extends State<TripsHome> {
     ),
   );
 
-  Widget emptyView() => const Padding(
-    padding: EdgeInsets.symmetric(vertical: 48),
+  /// "Next: Hunza trip · In 12 days" for the first trip that is not
+  /// finished, so the most useful trip is mentioned on the header.
+  String? nextTripText() {
+    final today = DateTime.now();
+    for (final t in trips) {
+      final status = tripStatus(t, today);
+      if (status != null && status.phase != TripPhase.finished) {
+        return status.phase == TripPhase.ongoing
+            ? 'Now: ${t.name} · ${status.label}'
+            : 'Next: ${t.name} · ${status.label}';
+      }
+    }
+    return null;
+  }
+
+  Widget emptyView() => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 16),
     child: Column(
       children: [
-        Icon(Icons.luggage_outlined, size: 64, color: Colors.grey),
-        SizedBox(height: 12),
-        Text('No trips yet', style: TextStyle(fontSize: 18)),
-        SizedBox(height: 4),
-        Text(
-          'Tap "New trip" to plan your first trip.',
+        Icon(
+          Icons.luggage_outlined,
+          size: 64,
+          color: Theme.of(context).colorScheme.primary,
+        ),
+        const SizedBox(height: 12),
+        const Text('No trips yet', style: TextStyle(fontSize: 20)),
+        const SizedBox(height: 6),
+        const Text(
+          'Plan where you are going, what you will do, what to pack '
+          'and how much you spend, all offline.',
+          textAlign: TextAlign.center,
           style: TextStyle(color: Colors.grey),
+        ),
+        const SizedBox(height: 20),
+        FilledButton.icon(
+          onPressed: () => openTripForm(),
+          icon: const Icon(Icons.add_location_alt_outlined),
+          label: const Text('Create your first trip'),
         ),
       ],
     ),
