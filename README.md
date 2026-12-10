@@ -20,6 +20,7 @@ TripMate is a Flutter/Dart mobile app for planning trips and tracking trip expen
 ## Look and feel
 
 - **Landscape pictures:** every trip gets its own mountain-and-lake scene, painted in code (`widgets/landscape_scene.dart`). It needs no image files or internet, and the same trip always gets the same picture.
+- **Trip photos:** when creating or editing a trip, "Choose photo" opens the gallery, and the photo replaces the landscape on the card and overview. "Use landscape" switches back. The photo is copied into the app's private folder (`utils/photo_store.dart`), so deleting it from the gallery does not break the trip. Replacing a photo or deleting the trip removes the old copy. If the file ever goes missing, the landscape is shown instead.
 - **Trip status:** each card shows a label such as "In 12 days", "Starts tomorrow", "Day 2 of 4" or "Finished", plus the trip length. The home header shows the current or next trip.
 - **Home order:** trips happening now come first, then upcoming trips (soonest first), then finished ones.
 - **Animations:**
@@ -52,8 +53,9 @@ lib/
   utils/trip_helpers.dart       Validation and formatting (money, dates, times)
   utils/settlement.dart         Group split maths: balances and who pays whom
   utils/fuel.dart               Fuel estimate maths and its validation
-  utils/trip_summary.dart       Trip length, totals and category breakdown for the overview
-  widgets/feedback.dart         Shared confirm dialog and snackbar message
+  utils/trip_summary.dart       Trip length, status, home order, totals and category breakdown
+  utils/photo_store.dart        Copies trip photos into the app folder and removes old ones
+  widgets/                      Landscape painting, trip picture, animations, dialogs
 test/                           Unit, widget and database tests
 ```
 
@@ -61,9 +63,9 @@ Each form is a dialog that returns the validated object. The screen that opened 
 
 ## Database
 
-- File: `tripmate.db`, schema version **7**
+- File: `tripmate.db`, schema version **8**
 - Tables:
-  - `trips` (id, name, destination, startDate, endDate, budget)
+  - `trips` (id, name, destination, startDate, endDate, budget, photoPath): photoPath is NULL when the trip uses the painted landscape
   - `itinerary` (id, tripId, day, time, title, notes)
   - `expenses` (id, tripId, title, amount, category, date, notes, paidBy)
   - `participants` (id, tripId, name)
@@ -71,7 +73,7 @@ Each form is a dialog that returns the validated object. The screen that opened 
   - `packing_items` (id, tripId, name, category, packed): `packed` is 0 or 1, because SQLite has no boolean type
   - `bookings` (id, tripId, type, title, reference, date, time, notes): empty text means "not set"
 - Dates are stored as `yyyy-MM-dd` text and times as 24-hour `HH:mm` text. Older free-text values are still displayed as they were.
-- Upgrades only add tables or nullable columns, so existing data is kept: v1→v2 adds itinerary, v2→v3 adds expenses, v3→v4 adds participants, v4→v5 adds `expenses.paidBy` and `expense_shares`, v5→v6 adds `packing_items`, v6→v7 adds `bookings`. Old expenses get `paidBy = NULL`, meaning "not split". A fresh install runs the same upgrade steps, so new and upgraded databases are identical.
+- Upgrades only add tables or nullable columns, so existing data is kept: v1→v2 adds itinerary, v2→v3 adds expenses, v3→v4 adds participants, v4→v5 adds `expenses.paidBy` and `expense_shares`, v5→v6 adds `packing_items`, v6→v7 adds `bookings`, v7→v8 adds `trips.photoPath`. Old expenses get `paidBy = NULL`, meaning "not split". A fresh install runs the same upgrade steps, so new and upgraded databases are identical.
 - Deleting a trip deletes its itinerary, expenses, expense shares, participants, packing items and bookings in one transaction. Saving or deleting an expense updates its shares in the same transaction.
 
 ## How to run
@@ -87,7 +89,7 @@ flutter run        # on an Android phone or emulator
 
 ## Testing status
 
-- `flutter analyze`: no issues. `flutter test`: 95 tests pass. They cover the validation rules, formatting, form dialogs, the database upgrades (from every older version, v1 to v6, up to the latest, with fresh and upgraded schemas compared), a check that deleting a trip leaves no orphan rows in any table, participant and split-expense storage, the packing checklist, bookings, the fuel estimate, the trip summary, balance and settle-up maths (including 200 randomly generated trips), trip deletion clean-up, and screen layout at 360dp phone width.
+- `flutter analyze`: no issues. `flutter test`: 118 tests pass. They cover the validation rules, formatting, form dialogs, the database upgrades (from every older version, v1 to v7, up to the latest, with fresh and upgraded schemas compared), a check that deleting a trip leaves no orphan rows in any table, participant and split-expense storage, the packing checklist, bookings, the fuel estimate, the trip summary, trip status and home order, trip photos (storage, fallback, form), the landscape painting and animations, layouts for sideways phones, balance and settle-up maths (including 200 randomly generated trips), trip deletion clean-up, and screen layout at 360dp phone width.
 - `flutter build apk --debug` succeeds.
 - Not tested yet on a real Android device (please check by hand before the demo):
   1. Create, edit and delete a trip; close the app fully and reopen it, and the data is still there.
@@ -101,7 +103,7 @@ flutter run        # on an Android phone or emulator
 ## Demo walkthrough (for the presentation)
 
 1. Create a trip, e.g. "Northern Areas", Hunza, 10–14 Dec, budget PKR 80,000.
-2. Tap the trip to open the overview: 5 days, budget per day, and an empty section list.
+2. Edit the trip and choose a cover photo (or keep the painted landscape). Tap the trip: the picture grows into the overview, which shows 5 days, budget per day, and an empty section list.
 3. Itinerary: add "Day 1, 9:00 AM, Drive from Islamabad".
 4. People: add Ali, Sara and Usman. Expenses: add "Hotel PKR 30,000, paid by Ali, shared by all 3", and "Dinner PKR 6,000, paid by Sara".
 5. Group split shows who owes whom, e.g. "Usman pays Ali …".
@@ -109,11 +111,12 @@ flutter run        # on an Android phone or emulator
 7. Packing: "Add common items" and tick a few to show the progress bar.
 8. Bookings: add the hotel with a reference number.
 9. Back on the overview: spending by category, over/under budget, and all the counts.
-10. Explain the database: 7 tables in SQLite, versioned upgrades v1→v7, and transactions for deletes and split expenses.
+10. Explain the database: 7 tables in SQLite, versioned upgrades v1→v8, and transactions for deletes and split expenses.
 
 ## Known limitations
 
 - The itinerary "Day" is free text (e.g. "Day 1"); it is not linked to the trip's dates.
 - There are no SQLite foreign keys; instead, the app deletes a trip's child rows itself in one transaction, and a person used in an expense cannot be removed.
 - Booking and expense dates are not checked against the trip's dates, so a booking can be saved for any day.
+- Trip photos are copies kept in the app's folder; they take some storage (photos are scaled down to 1600 px when picked).
 - Data lives only on the phone. Uninstalling the app deletes it, and there is no backup or sync (by design: no server).

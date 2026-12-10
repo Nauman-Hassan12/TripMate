@@ -18,7 +18,7 @@ class TripDatabase {
   static Future<Database>? _opening;
 
   /// The latest database version. Raise it when adding an upgrade step.
-  static const schemaVersion = 7;
+  static const schemaVersion = 8;
 
   /// Opens the database once. If several screens ask at the same moment,
   /// they all wait for the same open instead of opening it twice.
@@ -48,6 +48,7 @@ class TripDatabase {
   ///   v5 + expenses.paidBy column, + expense_shares table (part 2)
   ///   v6 + packing_items (packing checklist)
   ///   v7 + bookings (hotel, transport and other reservations)
+  ///   v8 + trips.photoPath column (optional cover photo)
   /// Every step only adds tables or nullable columns, so existing rows are
   /// kept. A fresh install creates v1 and then runs the same steps, so new
   /// and upgraded databases always end up identical.
@@ -142,6 +143,10 @@ class TripDatabase {
           notes TEXT NOT NULL
         )
       ''');
+    }
+    if (oldVersion < 8) {
+      // Existing trips get NULL, meaning "show the painted landscape".
+      await db.execute('ALTER TABLE trips ADD COLUMN photoPath TEXT');
     }
   }
 

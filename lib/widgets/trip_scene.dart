@@ -1,10 +1,13 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../models/trip.dart';
 import 'landscape_scene.dart';
 
-/// The picture for a trip: a painted landscape chosen by the trip, with a
-/// dark fade at the bottom so white text on top of it stays readable.
+/// The picture for a trip: its cover photo if one was chosen, otherwise a
+/// painted landscape. A dark fade at the bottom keeps white text readable.
+/// If the photo file is missing, the landscape is shown instead.
 class TripScene extends StatelessWidget {
   final Trip trip;
   final bool animate;
@@ -18,7 +21,17 @@ class TripScene extends StatelessWidget {
   Widget build(BuildContext context) => Stack(
     fit: StackFit.expand,
     children: [
-      LandscapeScene(seed: seedFor(trip), animate: animate),
+      if (trip.photoPath case final path?)
+        Image.file(
+          File(path),
+          fit: BoxFit.cover,
+          // Decode at screen size, not the photo's full size, to save memory.
+          cacheWidth: 1200,
+          gaplessPlayback: true,
+          errorBuilder: (_, _, _) => LandscapeScene(seed: seedFor(trip)),
+        )
+      else
+        LandscapeScene(seed: seedFor(trip), animate: animate),
       const DecoratedBox(
         decoration: BoxDecoration(
           gradient: LinearGradient(

@@ -37,6 +37,7 @@ dependencies:
   sqflite: ^2.4.6
   path: ^1.9.1
   intl: ^0.20.3
+  image_picker: ^1.1.2 # choose a trip cover photo from the gallery
 
 dev_dependencies:
   flutter_test:

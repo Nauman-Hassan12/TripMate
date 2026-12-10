@@ -1,14 +1,38 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../models/trip.dart';
 import '../utils/trip_helpers.dart';
+import '../widgets/feedback.dart';
+import '../widgets/trip_scene.dart';
+
+/// Opens the phone's gallery and returns the chosen photo's path, or null.
+typedef PhotoPicker = Future<String?> Function();
+
+/// The real gallery picker. The photo is scaled down to at most 1600 px so
+/// it does not take much space; the caller copies it into the app folder.
+Future<String?> pickFromGallery() async {
+  final file = await ImagePicker().pickImage(
+    source: ImageSource.gallery,
+    maxWidth: 1600,
+    imageQuality: 85,
+  );
+  return file?.path;
+}
 
 /// Dialog for creating or editing a trip.
 /// Returns the validated [Trip] when saved, or null when cancelled.
 class TripFormDialog extends StatefulWidget {
   final Trip? trip;
 
-  const TripFormDialog({super.key, this.trip});
+  /// Chooses the cover photo; tests pass a fake instead of the gallery.
+  final PhotoPicker pickPhoto;
+
+  const TripFormDialog({
+    super.key,
+    this.trip,
+    this.pickPhoto = pickFromGallery,
+  });
 
   @override
   State<TripFormDialog> createState() => _TripFormDialogState();
@@ -23,6 +47,9 @@ class _TripFormDialogState extends State<TripFormDialog> {
   final _endText = TextEditingController();
   DateTime? _start;
   DateTime? _end;
+
+  /// Cover photo path, or null for the painted landscape.
+  late String? _photo = widget.trip?.photoPath;
 
   bool get _isEditing => widget.trip != null;
 
@@ -71,6 +98,58 @@ class _TripFormDialogState extends State<TripFormDialog> {
     setState(() => isStart ? _setStart(picked) : _setEnd(picked));
   }
 
+  Future<void> _choosePhoto() async {
+    try {
+      final path = await widget.pickPhoto();
+      if (path != null && mounted) setState(() => _photo = path);
+    } catch (e) {
+      if (mounted) showMessage(context, 'Could not open the gallery: $e');
+    }
+  }
+
+  /// Preview of the trip's picture with buttons to change it.
+  Widget _photoSection() {
+    final preview = Trip(
+      id: widget.trip?.id,
+      name: _name.text,
+      destination: _destination.text,
+      startDate: '',
+      endDate: '',
+      budget: 0,
+      photoPath: _photo,
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Cover picture', style: Theme.of(context).textTheme.labelLarge),
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: SizedBox(height: 100, child: TripScene(trip: preview)),
+          ),
+          Wrap(
+            spacing: 4,
+            children: [
+              TextButton.icon(
+                onPressed: _choosePhoto,
+                icon: const Icon(Icons.photo_library_outlined),
+                label: Text(_photo == null ? 'Choose photo' : 'Change photo'),
+              ),
+              if (_photo != null)
+                TextButton.icon(
+                  onPressed: () => setState(() => _photo = null),
+                  icon: const Icon(Icons.landscape_outlined),
+                  label: const Text('Use landscape'),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   void _save() {
     if (!_formKey.currentState!.validate()) return;
     Navigator.pop(
@@ -82,6 +161,7 @@ class _TripFormDialogState extends State<TripFormDialog> {
         startDate: toStorageDate(_start!),
         endDate: toStorageDate(_end!),
         budget: parseAmount(_budget.text)!,
+        photoPath: _photo,
       ),
     );
   }
@@ -140,6 +220,7 @@ class _TripFormDialogState extends State<TripFormDialog> {
               ),
               validator: validateBudget,
             ),
+            _photoSection(),
           ],
         ),
       ),

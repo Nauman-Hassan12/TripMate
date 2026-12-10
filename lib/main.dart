@@ -9,6 +9,7 @@ import 'screens/itinerary_screen.dart';
 import 'screens/packing_screen.dart';
 import 'screens/trip_form_dialog.dart';
 import 'screens/trip_overview_screen.dart';
+import 'utils/photo_store.dart';
 import 'utils/trip_helpers.dart';
 import 'utils/trip_summary.dart';
 import 'widgets/feedback.dart';
@@ -85,10 +86,18 @@ class _TripsHomeState extends State<TripsHome> {
     );
     if (trip == null) return;
     try {
+      // Copy a newly chosen photo into the app's folder before saving.
+      final saved = trip.photoPath == null
+          ? trip
+          : trip.withPhoto(await PhotoStore.keep(trip.photoPath!));
       if (existing == null) {
-        await TripDatabase.instance.add(trip);
+        await TripDatabase.instance.add(saved);
       } else {
-        await TripDatabase.instance.update(trip);
+        await TripDatabase.instance.update(saved);
+      }
+      // The old photo is deleted only after the trip was saved.
+      if (existing?.photoPath != saved.photoPath) {
+        await PhotoStore.remove(existing?.photoPath);
       }
       await load();
       if (!mounted) return;
@@ -112,6 +121,7 @@ class _TripsHomeState extends State<TripsHome> {
     if (!yes) return;
     try {
       await TripDatabase.instance.delete(t.id!);
+      await PhotoStore.remove(t.photoPath);
       await load();
       if (!mounted) return;
       showMessage(context, 'Trip deleted');
