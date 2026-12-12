@@ -41,9 +41,16 @@ const _steps = <int, List<String>>{
         'notes TEXT NOT NULL)',
   ],
   8: ['ALTER TABLE trips ADD COLUMN photoPath TEXT'],
+  9: [
+    "ALTER TABLE expenses ADD COLUMN splitMethod TEXT NOT NULL "
+        "DEFAULT 'equal' CHECK (splitMethod IN ('equal', 'amount', 'percent'))",
+    'ALTER TABLE expense_shares ADD COLUMN amount INTEGER '
+        'CHECK (amount IS NULL OR amount >= 0)',
+    'ALTER TABLE expense_shares ADD COLUMN percent REAL',
+  ],
 };
 
-/// Creates an empty database exactly as app version [version] (1–8) did.
+/// Creates an empty database exactly as app version [version] (1–9) did.
 Future<Database> createOldDatabase(String path, int version) => openDatabase(
   path,
   version: version,

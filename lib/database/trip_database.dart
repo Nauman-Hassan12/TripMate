@@ -8,6 +8,7 @@ import '../models/itinerary_item.dart';
 import '../models/packing_item.dart';
 import '../models/participant.dart';
 import '../models/trip.dart';
+import '../utils/itinerary_dates.dart';
 import '../utils/settlement.dart';
 
 class TripDatabase {
@@ -19,7 +20,7 @@ class TripDatabase {
   static Future<Database>? _opening;
 
   /// The latest database version. Raise it when adding an upgrade step.
-  static const schemaVersion = 9;
+  static const schemaVersion = 10;
 
   /// Opens the database once. If several screens ask at the same moment,
   /// they all wait for the same open instead of opening it twice.
@@ -52,6 +53,8 @@ class TripDatabase {
   ///   v8 + trips.photoPath column (optional cover photo)
   ///   v9 + expenses.splitMethod, + expense_shares.amount and .percent
   ///        (unequal splits: custom amounts and percentages)
+  ///   v10 + itinerary.date, .endTime, .location (calendar itinerary);
+  ///        old "Day N" labels are matched to real trip dates
   /// Every step only adds tables or nullable columns, so existing rows are
   /// kept. A fresh install creates v1 and then runs the same steps, so new
   /// and upgraded databases always end up identical.
@@ -166,6 +169,45 @@ class TripDatabase {
       await db.execute('ALTER TABLE expense_shares ADD COLUMN percent REAL');
       await fillEqualShareAmounts(db);
     }
+    if (oldVersion < 10) {
+      // '' means "not scheduled"; the old day label is kept as it was.
+      await db.execute(
+        "ALTER TABLE itinerary ADD COLUMN date TEXT NOT NULL DEFAULT ''",
+      );
+      await db.execute(
+        "ALTER TABLE itinerary ADD COLUMN endTime TEXT NOT NULL DEFAULT ''",
+      );
+      await db.execute(
+        "ALTER TABLE itinerary ADD COLUMN location TEXT NOT NULL DEFAULT ''",
+      );
+      await mapLegacyItineraryDates(db);
+    }
+  }
+
+  /// Gives activities saved before v10 a real date: "Day 3" becomes the
+  /// trip's third date. Labels that cannot be matched safely (no number,
+  /// beyond the trip's length, or a trip without dates) stay unscheduled
+  /// and are shown in their own "Not scheduled" group, never deleted.
+  @visibleForTesting
+  static Future<void> mapLegacyItineraryDates(DatabaseExecutor db) async {
+    final rows = await db.rawQuery(
+      'SELECT i.id, i.day, t.startDate, t.endDate FROM itinerary i '
+      "JOIN trips t ON t.id = i.tripId WHERE i.date = ''",
+    );
+    for (final r in rows) {
+      final date = legacyDayToDate(
+        r['day'] as String,
+        r['startDate'] as String,
+        r['endDate'] as String,
+      );
+      if (date.isEmpty) continue;
+      await db.update(
+        'itinerary',
+        {'date': date},
+        where: 'id = ?',
+        whereArgs: [r['id']],
+      );
+    }
   }
 
   /// Writes the exact equal-split amount into every share that has none
@@ -206,12 +248,41 @@ class TripDatabase {
   Future<int> add(Trip trip) async =>
       (await database).insert('trips', trip.toMap());
 
-  Future<int> update(Trip trip) async => (await database).update(
-    'trips',
-    trip.toMap(),
-    where: 'id = ?',
-    whereArgs: [trip.id],
-  );
+  /// Saves a changed trip. Activities listed in [unschedule] (ones that
+  /// fall outside new dates) are moved to "Not scheduled" in the same
+  /// transaction, so the trip and its plan always agree.
+  Future<int> update(Trip trip, {List<int> unschedule = const []}) async =>
+      (await database).transaction((txn) async {
+        for (final id in unschedule) {
+          await txn.update(
+            'itinerary',
+            {'date': '', 'day': ''},
+            where: 'id = ? AND tripId = ?',
+            whereArgs: [id, trip.id],
+          );
+        }
+        // The saved "Day N" labels follow the new start date.
+        final rows = await txn.query(
+          'itinerary',
+          columns: ['id', 'date'],
+          where: "tripId = ? AND date != ''",
+          whereArgs: [trip.id],
+        );
+        for (final r in rows) {
+          await txn.update(
+            'itinerary',
+            {'day': dayLabelFor(r['date'] as String, trip)},
+            where: 'id = ?',
+            whereArgs: [r['id']],
+          );
+        }
+        return txn.update(
+          'trips',
+          trip.toMap(),
+          where: 'id = ?',
+          whereArgs: [trip.id],
+        );
+      });
 
   /// Deletes a trip and its child rows in one transaction, so a failure
   /// part-way through cannot leave orphaned itinerary or expense rows.
@@ -232,13 +303,13 @@ class TripDatabase {
     });
   }
 
+  /// A trip's activities in calendar order ([compareActivities]).
   Future<List<ItineraryItem>> getItems(int tripId) async =>
       (await (await database).query(
         'itinerary',
         where: 'tripId = ?',
         whereArgs: [tripId],
-        orderBy: 'day,time',
-      )).map(ItineraryItem.fromMap).toList();
+      )).map(ItineraryItem.fromMap).toList()..sort(compareActivities);
 
   Future<int> addItem(ItineraryItem item) async =>
       (await database).insert('itinerary', item.toMap());
