@@ -87,6 +87,86 @@ flutter run        # on an Android phone or emulator
 
 `sqflite` does not run in Chrome, so test the app on Android. The automated tests use `sqflite_common_ffi` (a dev dependency) to run real SQLite on a computer.
 
+## Running on your Android phone (USB)
+
+### 1. One-time setup on the phone
+
+1. Open **Settings → About phone** and tap **Build number** 7 times, until it says "You are now a developer". On Xiaomi/Redmi phones, tap **MIUI/HyperOS version** instead. On Samsung, look under **Software information**.
+2. Go back to **Settings → System → Developer options** (on some phones: **Settings → Additional settings → Developer options**) and turn on:
+   - **USB debugging**
+   - On Xiaomi/Redmi only: **Install via USB** (needs a SIM card and a Mi account) and **USB debugging (Security settings)**.
+3. Connect the phone to the laptop with a USB **data** cable. Some charging-only cables do not work.
+4. On the phone, accept the **"Allow USB debugging?"** pop-up. Tick "Always allow from this computer".
+5. If the phone asks what the USB connection is for, choose **File transfer**.
+
+### 2. Check that the laptop sees the phone
+
+In the `TripMate` folder, in a terminal (VS Code: Terminal → New Terminal):
+
+```
+flutter devices
+```
+
+Your phone should be listed, e.g. `Redmi Note 12 (mobile) • 1a2b3c4d • android-arm64`. If it is not:
+
+| Problem | Fix |
+|---|---|
+| Phone not listed at all | Try another cable or USB port, and set USB mode to File transfer. On Windows, install your phone maker's USB driver (Samsung, Xiaomi and others publish them). |
+| Listed as `unauthorized` | Unplug and replug, then accept the pop-up on the phone. If there is no pop-up, use **Developer options → Revoke USB debugging authorisations** and reconnect. |
+| More than one device (e.g. an emulator is open) | Use `flutter run -d <device id>` with the id shown by `flutter devices`. |
+
+### 3. Run the app
+
+```
+flutter pub get
+flutter run
+```
+
+- The first build takes a few minutes; later runs are much faster.
+- The app opens on the phone by itself and stays installed afterwards, as **TripMate**.
+- While `flutter run` is running, use these keys in the terminal:
+  - `r`: hot reload, to see code changes instantly.
+  - `R`: full restart.
+  - `q`: quit (the app stays on the phone).
+- `flutter run` makes a **debug** build, which can feel slower. To try real speed and smoothness (for the animations and the demo):
+
+  ```
+  flutter run --release
+  ```
+
+### 4. Install without the laptop (APK file)
+
+```
+flutter build apk --release
+```
+
+This makes `build\app\outputs\flutter-apk\app-release.apk`. Install it either way:
+- **Over USB:** with the phone connected, run `flutter install`.
+- **Without a cable:** copy the APK to the phone (WhatsApp to yourself, Google Drive, or USB) and open it. Allow "Install unknown apps" when Android asks.
+
+### 5. Wireless (no cable, Android 11 or newer, same Wi-Fi)
+
+1. **Developer options → Wireless debugging** → turn on → **Pair device with pairing code**.
+2. On the laptop, using the IP, port and code shown on the phone:
+   ```
+   adb pair 192.168.1.5:37000      (then type the 6-digit code)
+   adb connect 192.168.1.5:41000   (the port shown on the Wireless debugging screen)
+   flutter run
+   ```
+   `adb` is in the Android SDK folder: `%LOCALAPPDATA%\Android\Sdk\platform-tools`.
+
+### Important for testing
+
+- **Your data stays on the phone** between runs, and `flutter run` again keeps it too. **Uninstalling** the app deletes all trips, photos and expenses.
+- To test that **upgrading keeps old data**:
+  1. Install an older version (e.g. check out an older commit and run `flutter run`).
+  2. Add some trips.
+  3. Switch back to the latest code and run `flutter run` again, *without uninstalling*.
+
+  The old trips must still be there.
+- **"Choose photo"** opens the phone's own photo picker. It needs no permission on Android.
+- Then go through the device checklist in **Testing status** below.
+
 ## Testing status
 
 - `flutter analyze`: no issues. `flutter test`: 118 tests pass. They cover the validation rules, formatting, form dialogs, the database upgrades (from every older version, v1 to v7, up to the latest, with fresh and upgraded schemas compared), a check that deleting a trip leaves no orphan rows in any table, participant and split-expense storage, the packing checklist, bookings, the fuel estimate, the trip summary, trip status and home order, trip photos (storage, fallback, form), the landscape painting and animations, layouts for sideways phones, balance and settle-up maths (including 200 randomly generated trips), trip deletion clean-up, and screen layout at 360dp phone width.
