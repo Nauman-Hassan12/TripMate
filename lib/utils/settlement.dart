@@ -28,13 +28,90 @@ class Transfer {
   const Transfer(this.from, this.to, this.amount);
 }
 
+/// Splits [total] paisa equally between [ids]. If it does not divide
+/// exactly, the leftover paisa go one each to the first people, so the
+/// shares always add up to the full amount.
+Map<int, int> equalShares(int total, List<int> ids) {
+  if (ids.isEmpty) return {};
+  final base = total ~/ ids.length;
+  final leftover = total % ids.length;
+  return {
+    for (var i = 0; i < ids.length; i++) ids[i]: base + (i < leftover ? 1 : 0),
+  };
+}
+
+/// A percentage such as 33.33 as whole hundredths of a percent (3333),
+/// so that "adds up to 100%" can be checked exactly (= 10000).
+int toBasisPoints(double percent) => (percent * 100).round();
+
+/// Splits [total] paisa by percentage. Each person first gets the rounded
+/// down part of their percentage; the few paisa left over go to the people
+/// with the largest remainders (ties: the order of [ids]). The result always
+/// adds up to [total] exactly. The percentages must add up to 100.
+Map<int, int> percentShares(
+  int total,
+  List<int> ids,
+  Map<int, double> percents,
+) {
+  final shares = <int, int>{};
+  final remainders = <int, int>{};
+  var given = 0;
+  for (final id in ids) {
+    final raw = total * toBasisPoints(percents[id] ?? 0);
+    shares[id] = raw ~/ 10000;
+    remainders[id] = raw % 10000;
+    given += shares[id]!;
+  }
+  final order = [...ids]
+    ..sort((a, b) {
+      final byRemainder = remainders[b]!.compareTo(remainders[a]!);
+      return byRemainder != 0 ? byRemainder : ids.indexOf(a) - ids.indexOf(b);
+    });
+  for (var i = 0; given < total && i < order.length; i++, given++) {
+    shares[order[i]] = shares[order[i]]! + 1;
+  }
+  return shares;
+}
+
+/// Each sharer's part of a split expense in paisa. The parts always add up
+/// to the expense amount:
+///   - equal: divided equally ([equalShares]);
+///   - percentage: worked out from the saved percentages ([percentShares]);
+///   - custom amount: the saved amounts.
+/// If saved custom amounts or percentages are incomplete or do not add up
+/// (which the form never allows), the expense is treated as an equal split
+/// rather than giving totals that do not balance.
+Map<int, int> expenseShares(Expense e) {
+  final total = toPaisa(e.amount);
+  final ids = e.sharedWith;
+  switch (e.splitMethod) {
+    case SplitMethod.amount:
+      final ok =
+          ids.every(e.shareAmounts.containsKey) &&
+          ids.fold<int>(0, (s, id) => s + e.shareAmounts[id]!) == total;
+      if (ok) return {for (final id in ids) id: e.shareAmounts[id]!};
+    case SplitMethod.percent:
+      final ok =
+          ids.every(e.sharePercents.containsKey) &&
+          ids.fold<int>(
+                0,
+                (s, id) => s + toBasisPoints(e.sharePercents[id]!),
+              ) ==
+              10000;
+      if (ok) return percentShares(total, ids, e.sharePercents);
+    case SplitMethod.equal:
+      break;
+  }
+  return equalShares(total, ids);
+}
+
 /// Works out each person's balance from the trip's split expenses.
 ///
 /// For every expense that has a payer and sharers:
 ///   - the payer is credited the full amount (they paid it), and
-///   - each sharer is charged an equal share of it.
-/// If the amount does not divide exactly, the leftover paisa go one each to
-/// the first sharers, so the shares always add up to the full amount.
+///   - each sharer is charged their part ([expenseShares]): equal, custom
+///     amount or percentage.
+/// The payer is only charged a part if they are one of the sharers.
 /// Expenses that are not split are ignored.
 List<PersonBalance> computeBalances(
   List<Participant> people,
@@ -46,16 +123,11 @@ List<PersonBalance> computeBalances(
   };
   for (final e in expenses.where((e) => e.isSplit)) {
     final payer = byId[e.paidBy];
-    final sharers = e.sharedWith.where(byId.containsKey).toList();
-    if (payer == null || sharers.isEmpty) continue; // cannot happen normally
-
-    final total = toPaisa(e.amount);
-    payer.paid += total;
-    final base = total ~/ sharers.length;
-    final leftover = total % sharers.length;
-    for (var i = 0; i < sharers.length; i++) {
-      byId[sharers[i]]!.share += base + (i < leftover ? 1 : 0);
+    if (payer == null || !e.sharedWith.every(byId.containsKey)) {
+      continue; // cannot happen: people in use cannot be removed
     }
+    payer.paid += toPaisa(e.amount);
+    expenseShares(e).forEach((id, part) => byId[id]!.share += part);
   }
   return byId.values.toList();
 }

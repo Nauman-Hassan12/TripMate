@@ -99,7 +99,8 @@ void main() {
         final db = await TripDatabase.openAt(path);
         expect(await db.getVersion(), TripDatabase.schemaVersion);
         expect(await columnsOf(db, 'expenses'), contains('paidBy'));
-        expect(await columnsOf(db, 'expense_shares'), [
+        // v9 later adds amount and percent after these two.
+        expect((await columnsOf(db, 'expense_shares')).take(2), [
           'expenseId',
           'participantId',
         ]);

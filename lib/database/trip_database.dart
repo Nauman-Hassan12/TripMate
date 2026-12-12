@@ -8,6 +8,7 @@ import '../models/itinerary_item.dart';
 import '../models/packing_item.dart';
 import '../models/participant.dart';
 import '../models/trip.dart';
+import '../utils/settlement.dart';
 
 class TripDatabase {
   TripDatabase._();
@@ -18,7 +19,7 @@ class TripDatabase {
   static Future<Database>? _opening;
 
   /// The latest database version. Raise it when adding an upgrade step.
-  static const schemaVersion = 8;
+  static const schemaVersion = 9;
 
   /// Opens the database once. If several screens ask at the same moment,
   /// they all wait for the same open instead of opening it twice.
@@ -49,6 +50,8 @@ class TripDatabase {
   ///   v6 + packing_items (packing checklist)
   ///   v7 + bookings (hotel, transport and other reservations)
   ///   v8 + trips.photoPath column (optional cover photo)
+  ///   v9 + expenses.splitMethod, + expense_shares.amount and .percent
+  ///        (unequal splits: custom amounts and percentages)
   /// Every step only adds tables or nullable columns, so existing rows are
   /// kept. A fresh install creates v1 and then runs the same steps, so new
   /// and upgraded databases always end up identical.
@@ -148,6 +151,51 @@ class TripDatabase {
       // Existing trips get NULL, meaning "show the painted landscape".
       await db.execute('ALTER TABLE trips ADD COLUMN photoPath TEXT');
     }
+    if (oldVersion < 9) {
+      // Existing expenses become 'equal' splits, which is what they were.
+      await db.execute(
+        "ALTER TABLE expenses ADD COLUMN splitMethod TEXT NOT NULL "
+        "DEFAULT 'equal' CHECK (splitMethod IN ('equal', 'amount', 'percent'))",
+      );
+      // Each person's part in paisa, and their percentage for a
+      // percentage split (NULL otherwise).
+      await db.execute(
+        'ALTER TABLE expense_shares ADD COLUMN amount INTEGER '
+        'CHECK (amount IS NULL OR amount >= 0)',
+      );
+      await db.execute('ALTER TABLE expense_shares ADD COLUMN percent REAL');
+      await fillEqualShareAmounts(db);
+    }
+  }
+
+  /// Writes the exact equal-split amount into every share that has none
+  /// (shares saved before v9). Uses the same rule as the balances screen,
+  /// so the totals shown before and after the upgrade are identical.
+  @visibleForTesting
+  static Future<void> fillEqualShareAmounts(DatabaseExecutor db) async {
+    final rows = await db.rawQuery(
+      'SELECT s.expenseId, s.participantId, e.amount FROM expense_shares s '
+      'JOIN expenses e ON e.id = s.expenseId WHERE s.amount IS NULL '
+      'ORDER BY s.expenseId, s.participantId',
+    );
+    final byExpense = <int, List<int>>{};
+    final totals = <int, int>{};
+    for (final r in rows) {
+      final id = r['expenseId'] as int;
+      byExpense.putIfAbsent(id, () => []).add(r['participantId'] as int);
+      totals[id] = toPaisa((r['amount'] as num).toDouble());
+    }
+    for (final entry in byExpense.entries) {
+      final parts = equalShares(totals[entry.key]!, entry.value);
+      for (final MapEntry(key: pid, value: part) in parts.entries) {
+        await db.update(
+          'expense_shares',
+          {'amount': part},
+          where: 'expenseId = ? AND participantId = ?',
+          whereArgs: [entry.key, pid],
+        );
+      }
+    }
   }
 
   Future<List<Trip>> getTrips() async => (await (await database).query(
@@ -214,20 +262,47 @@ class TripDatabase {
       whereArgs: [tripId],
       orderBy: 'date DESC, id DESC',
     );
-    final shareRows = await db.rawQuery(
-      'SELECT s.expenseId, s.participantId FROM expense_shares s '
-      'JOIN expenses e ON e.id = s.expenseId WHERE e.tripId = ? '
-      'ORDER BY s.participantId',
+    return _withShares(
+      db,
+      rows,
+      'JOIN expenses e ON e.id = s.expenseId WHERE e.tripId = ?',
       [tripId],
     );
-    final shares = <int, List<int>>{};
+  }
+
+  /// Turns `expenses` rows into [Expense] objects, loading who shares each
+  /// one (and their amounts or percentages) with one extra query.
+  static Future<List<Expense>> _withShares(
+    DatabaseExecutor db,
+    List<Map<String, Object?>> rows,
+    String shareFilter,
+    List<Object?> args,
+  ) async {
+    final shareRows = await db.rawQuery(
+      'SELECT s.expenseId, s.participantId, s.amount, s.percent '
+      'FROM expense_shares s $shareFilter ORDER BY s.participantId',
+      args,
+    );
+    final ids = <int, List<int>>{};
+    final amounts = <int, Map<int, int>>{};
+    final percents = <int, Map<int, double>>{};
     for (final r in shareRows) {
-      shares
-          .putIfAbsent(r['expenseId'] as int, () => [])
-          .add(r['participantId'] as int);
+      final e = r['expenseId'] as int, p = r['participantId'] as int;
+      ids.putIfAbsent(e, () => []).add(p);
+      if (r['amount'] case final int a) amounts.putIfAbsent(e, () => {})[p] = a;
+      if (r['percent'] case final num pc) {
+        percents.putIfAbsent(e, () => {})[p] = pc.toDouble();
+      }
     }
     return rows
-        .map((r) => Expense.fromMap(r, sharedWith: shares[r['id']] ?? []))
+        .map(
+          (r) => Expense.fromMap(
+            r,
+            sharedWith: ids[r['id']] ?? [],
+            shareAmounts: amounts[r['id']] ?? {},
+            sharePercents: percents[r['id']] ?? {},
+          ),
+        )
         .toList();
   }
 
@@ -235,7 +310,7 @@ class TripDatabase {
   Future<int> addExpense(Expense expense) async =>
       (await database).transaction((txn) async {
         final id = await txn.insert('expenses', expense.toMap());
-        await _saveShares(txn, id, expense.sharedWith);
+        await _saveShares(txn, id, expense);
         return id;
       });
 
@@ -247,25 +322,32 @@ class TripDatabase {
           where: 'id = ?',
           whereArgs: [expense.id],
         );
-        await _saveShares(txn, expense.id!, expense.sharedWith);
+        await _saveShares(txn, expense.id!, expense);
         return count;
       });
 
-  /// Replaces the list of people sharing an expense.
+  /// Replaces the people sharing an expense, with each person's exact part
+  /// in paisa (and their percentage for a percentage split).
   static Future<void> _saveShares(
     Transaction txn,
     int expenseId,
-    List<int> participantIds,
+    Expense expense,
   ) async {
     await txn.delete(
       'expense_shares',
       where: 'expenseId = ?',
       whereArgs: [expenseId],
     );
-    for (final pid in participantIds.toSet()) {
+    if (!expense.isSplit) return;
+    final parts = expenseShares(expense);
+    for (final pid in expense.sharedWith.toSet()) {
       await txn.insert('expense_shares', {
         'expenseId': expenseId,
         'participantId': pid,
+        'amount': parts[pid],
+        'percent': expense.splitMethod == SplitMethod.percent
+            ? expense.sharePercents[pid]
+            : null,
       });
     }
   }

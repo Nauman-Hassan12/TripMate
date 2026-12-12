@@ -13,6 +13,8 @@ import 'package:tripmate/utils/photo_store.dart';
 import 'package:tripmate/widgets/landscape_scene.dart';
 import 'package:tripmate/widgets/trip_scene.dart';
 
+import 'old_schemas.dart';
+
 /// A real 1×1 PNG, so Image.file can decode it.
 final pngBytes = base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
@@ -63,15 +65,7 @@ void main() {
 
   test('v7 database upgrades to v8: trips get photoPath = NULL', () async {
     final path = join(dir.path, 'v7.db');
-    final old = await openDatabase(
-      path,
-      version: 7,
-      onCreate: (db, _) => db.execute(
-        'CREATE TABLE trips (id INTEGER PRIMARY KEY AUTOINCREMENT, '
-        'name TEXT NOT NULL, destination TEXT NOT NULL, '
-        'startDate TEXT NOT NULL, endDate TEXT NOT NULL, budget REAL NOT NULL)',
-      ),
-    );
+    final old = await createOldDatabase(path, 7);
     await old.insert('trips', {
       'name': 'Old',
       'destination': 'Swat',
