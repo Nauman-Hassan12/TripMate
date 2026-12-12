@@ -206,8 +206,8 @@ class _BalancesScreenState extends State<BalancesScreen> {
         const Padding(
           padding: EdgeInsets.fromLTRB(4, 12, 4, 0),
           child: Text(
-            'Share = each split expense divided equally among the people '
-            'who share it. Net = paid − share.',
+            "Share = each person's part of the split expenses: equal, a "
+            'custom amount or a percentage. Net = paid − share.',
             style: TextStyle(color: Colors.grey),
           ),
         ),

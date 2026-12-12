@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../models/expense.dart';
 import '../models/participant.dart';
+import '../utils/settlement.dart';
+import '../utils/split_input.dart';
 import '../utils/trip_helpers.dart';
 
 /// Dialog for adding or editing an expense.
@@ -45,6 +47,61 @@ class _ExpenseFormDialogState extends State<ExpenseFormDialog> {
       ? widget.expense!.sharedWith.toSet()
       : widget.people.map((p) => p.id!).toSet();
 
+  /// Equal, custom amount or percentage.
+  late SplitMethod _method = (widget.expense?.isSplit ?? false)
+      ? widget.expense!.splitMethod
+      : SplitMethod.equal;
+
+  /// One box per person for custom amounts (PKR) and for percentages,
+  /// filled with the saved values when editing.
+  late final Map<int, TextEditingController> _amountBoxes = {
+    for (final p in widget.people)
+      p.id!: TextEditingController(
+        text: switch (widget.expense?.shareAmounts[p.id]) {
+          final paisa? when widget.expense!.splitMethod == SplitMethod.amount =>
+            amountInputText(toRupees(paisa)),
+          _ => '',
+        },
+      ),
+  };
+  late final Map<int, TextEditingController> _percentBoxes = {
+    for (final p in widget.people)
+      p.id!: TextEditingController(
+        text: switch (widget.expense?.sharePercents[p.id]) {
+          final pc? => percentText(toBasisPoints(pc)),
+          _ => '',
+        },
+      ),
+  };
+
+  /// The ticked people, in the order they were added to the trip.
+  List<int> get _sharerIds =>
+      widget.people.map((p) => p.id!).where(_shared.contains).toList();
+
+  int get _totalPaisa => toPaisa(parseAmount(_amount.text) ?? 0);
+
+  Iterable<String> _typed(Map<int, TextEditingController> boxes) =>
+      _sharerIds.map((id) => boxes[id]!.text);
+
+  /// Switching method: empty boxes start from an equal split, so the user
+  /// only adjusts what is different.
+  void _chooseMethod(SplitMethod m) {
+    final ids = _sharerIds;
+    if (m == SplitMethod.amount &&
+        _totalPaisa > 0 &&
+        ids.every((id) => _amountBoxes[id]!.text.trim().isEmpty)) {
+      equalAmountTexts(
+        _totalPaisa,
+        ids,
+      ).forEach((id, t) => _amountBoxes[id]!.text = t);
+    }
+    if (m == SplitMethod.percent &&
+        ids.every((id) => _percentBoxes[id]!.text.trim().isEmpty)) {
+      equalPercentTexts(ids).forEach((id, t) => _percentBoxes[id]!.text = t);
+    }
+    setState(() => _method = m);
+  }
+
   /// An older expense may use a category that is not in the current list;
   /// keep it selectable so the dropdown does not crash.
   List<String> get _categories => expenseCategories.contains(_category)
@@ -53,7 +110,13 @@ class _ExpenseFormDialogState extends State<ExpenseFormDialog> {
 
   @override
   void dispose() {
-    for (final c in [_title, _amount, _notes]) {
+    for (final c in [
+      _title,
+      _amount,
+      _notes,
+      ..._amountBoxes.values,
+      ..._percentBoxes.values,
+    ]) {
       c.dispose();
     }
     super.dispose();
@@ -71,6 +134,9 @@ class _ExpenseFormDialogState extends State<ExpenseFormDialog> {
 
   void _save() {
     if (!_formKey.currentState!.validate()) return;
+    final split = _paidBy != null;
+    final ids = split ? _sharerIds : const <int>[];
+    final method = split ? _method : SplitMethod.equal;
     Navigator.pop(
       context,
       Expense(
@@ -82,9 +148,20 @@ class _ExpenseFormDialogState extends State<ExpenseFormDialog> {
         date: toStorageDate(_date),
         notes: _notes.text.trim(),
         paidBy: _paidBy,
-        sharedWith: _paidBy == null
-            ? const []
-            : widget.people.map((p) => p.id!).where(_shared.contains).toList(),
+        sharedWith: ids,
+        splitMethod: method,
+        shareAmounts: method == SplitMethod.amount
+            ? {
+                for (final id in ids)
+                  id: parseShareAmount(_amountBoxes[id]!.text)!,
+              }
+            : const {},
+        sharePercents: method == SplitMethod.percent
+            ? {
+                for (final id in ids)
+                  id: parsePercent(_percentBoxes[id]!.text)! / 100,
+              }
+            : const {},
       ),
     );
   }
@@ -114,40 +191,140 @@ class _ExpenseFormDialogState extends State<ExpenseFormDialog> {
         ],
         onChanged: (v) => setState(() => _paidBy = v),
       ),
-      if (_paidBy != null)
+      if (_paidBy != null) ...[
+        const SizedBox(height: 12),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Text(
+            'Split method',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ),
+        const SizedBox(height: 4),
+        SizedBox(
+          width: double.infinity,
+          child: SegmentedButton<SplitMethod>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: SplitMethod.equal, label: Text('Equal')),
+              ButtonSegment(value: SplitMethod.amount, label: Text('Amount')),
+              ButtonSegment(value: SplitMethod.percent, label: Text('%')),
+            ],
+            selected: {_method},
+            onSelectionChanged: (s) => _chooseMethod(s.first),
+          ),
+        ),
         FormField<void>(
-          validator: (_) => validateSplit(_paidBy, _shared),
+          validator: (_) =>
+              validateSplit(_paidBy, _shared) ??
+              validateAllocation(
+                _method,
+                _totalPaisa,
+                _typed(
+                  _method == SplitMethod.percent ? _percentBoxes : _amountBoxes,
+                ),
+              ),
           builder: (field) => InputDecorator(
             decoration: InputDecoration(
-              labelText: 'Shared equally by',
+              labelText: _method == SplitMethod.equal
+                  ? 'Shared equally by'
+                  : 'Shared by',
               border: InputBorder.none,
               errorText: field.errorText,
-              helperText: (amount != null && amount > 0 && _shared.isNotEmpty)
-                  ? 'PKR ${formatMoney(equalShare(amount, _shared.length))} each'
-                  : null,
+              errorMaxLines: 2,
+              helperText: _helperText(amount),
+              helperMaxLines: 2,
             ),
-            child: Wrap(
-              spacing: 6,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                for (final p in widget.people)
-                  FilterChip(
-                    label: Text(p.name),
-                    selected: _shared.contains(p.id),
-                    onSelected: (on) {
-                      setState(
-                        () => on ? _shared.add(p.id!) : _shared.remove(p.id),
-                      );
-                      field.didChange(null);
-                      // Clear the "choose at least one" error as soon as
-                      // it is fixed, instead of waiting for Save.
-                      if (field.hasError) field.validate();
-                    },
-                  ),
+                Wrap(
+                  spacing: 6,
+                  children: [
+                    for (final p in widget.people)
+                      FilterChip(
+                        label: Text(p.name),
+                        selected: _shared.contains(p.id),
+                        onSelected: (on) {
+                          setState(
+                            () =>
+                                on ? _shared.add(p.id!) : _shared.remove(p.id),
+                          );
+                          field.didChange(null);
+                          // Clear the error as soon as it is fixed,
+                          // instead of waiting for Save.
+                          if (field.hasError) field.validate();
+                        },
+                      ),
+                  ],
+                ),
+                if (_method != SplitMethod.equal)
+                  for (final p in widget.people)
+                    if (_shared.contains(p.id)) _shareBox(p, field),
               ],
             ),
           ),
         ),
+      ],
     ];
+  }
+
+  /// The live line under the people: "PKR 1,000 each",
+  /// "PKR 500 remaining to allocate." or "Total allocated: 80%".
+  String? _helperText(double? amount) {
+    if (_shared.isEmpty) return null;
+    switch (_method) {
+      case SplitMethod.equal:
+        return (amount != null && amount > 0)
+            ? 'PKR ${formatMoney(equalShare(amount, _shared.length))} each'
+            : null;
+      case SplitMethod.amount:
+        return amountAllocationStatus(_totalPaisa, _typed(_amountBoxes));
+      case SplitMethod.percent:
+        return percentAllocationStatus(_typed(_percentBoxes));
+    }
+  }
+
+  /// One person's amount or percentage box. For a percentage it also shows
+  /// what that comes to in rupees.
+  Widget _shareBox(Participant p, FormFieldState<void> field) {
+    final percent = _method == SplitMethod.percent;
+    final box = (percent ? _percentBoxes : _amountBoxes)[p.id]!;
+    String? worth;
+    final bp = percent ? parsePercent(box.text) : null;
+    if (bp != null) {
+      final ids = _sharerIds;
+      final percents = {
+        for (final id in ids)
+          id: (parsePercent(_percentBoxes[id]!.text) ?? 0) / 100,
+      };
+      // Show the exact paisa split once the total is 100%.
+      final parts =
+          ids.fold<int>(0, (s, id) => s + toBasisPoints(percents[id]!)) == 10000
+          ? percentShares(_totalPaisa, ids, percents)
+          : {p.id!: _totalPaisa * bp ~/ 10000};
+      worth = '= ${paisaText(parts[p.id]!)}';
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: TextFormField(
+        key: ValueKey('share-${p.id}'),
+        controller: box,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        decoration: InputDecoration(
+          labelText: p.name,
+          prefixText: percent ? null : 'PKR ',
+          suffixText: percent ? '%' : null,
+          helperText: worth,
+          isDense: true,
+        ),
+        validator: percent ? validatePercent : validateShareAmount,
+        onChanged: (_) {
+          setState(() {});
+          if (field.hasError) field.validate();
+        },
+      ),
+    );
   }
 
   @override

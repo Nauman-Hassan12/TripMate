@@ -112,11 +112,17 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
       )
       .name;
 
-  /// e.g. "Paid by Ali · shared by 3" or "Paid by Ali · for Sara".
+  /// e.g. "Paid by Ali · shared by 3", "Paid by Ali · for Sara",
+  /// "Paid by Ali · custom amounts for 3" or "Paid by Ali · by % for 3".
   String splitText(Expense e) {
-    final shared = e.sharedWith.length == 1
+    final n = e.sharedWith.length;
+    final shared = n == 1
         ? 'for ${personName(e.sharedWith.first)}'
-        : 'shared by ${e.sharedWith.length}';
+        : switch (e.splitMethod) {
+            SplitMethod.equal => 'shared by $n',
+            SplitMethod.amount => 'custom amounts for $n',
+            SplitMethod.percent => 'by percentage for $n',
+          };
     return 'Paid by ${personName(e.paidBy!)} · $shared';
   }
 
