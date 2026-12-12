@@ -193,7 +193,7 @@ void main() {
       final fresh = await TripDatabase.openAt(join(dir.path, 'fresh.db'));
       final expected = await describeSchema(fresh);
       await fresh.close();
-      for (var v = 1; v <= 9; v++) {
+      for (var v = 1; v < TripDatabase.schemaVersion; v++) {
         final path = join(dir.path, 'v$v.db');
         await (await createOldDatabase(path, v)).close();
         final db = await TripDatabase.openAt(path);

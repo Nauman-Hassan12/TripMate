@@ -3,11 +3,13 @@ import 'package:flutter/services.dart';
 
 import '../database/trip_database.dart';
 import '../models/booking.dart';
+import '../models/search_filters.dart';
 import '../models/trip.dart';
 import '../utils/trip_helpers.dart';
 import '../widgets/feedback.dart' as feedback;
 import 'booking_form_dialog.dart';
 import '../widgets/animations.dart';
+import '../widgets/search_field.dart';
 
 /// Icon shown for each booking type.
 IconData bookingIcon(String type) => switch (type) {
@@ -41,7 +43,129 @@ class _BookingsScreenState extends State<BookingsScreen> {
   bool loading = true;
   String? loadError;
 
+  /// Search text, types and dates. [matches] is null when not filtering.
+  BookingFilter filter = const BookingFilter();
+  List<Booking>? matches;
+  final searchText = TextEditingController();
+  int _searchRun = 0;
+
+  List<Booking> get shown => matches ?? bookings;
+
   int get tripId => widget.trip.id!;
+
+  @override
+  void dispose() {
+    searchText.dispose();
+    super.dispose();
+  }
+
+  Future<void> search() async {
+    final run = ++_searchRun;
+    if (filter.isEmpty) {
+      setState(() => matches = null);
+      return;
+    }
+    try {
+      final result = await db.searchBookings(tripId, filter);
+      if (!mounted || run != _searchRun) return;
+      setState(() => matches = result);
+    } catch (e) {
+      if (mounted) showMessage('Could not search bookings: $e');
+    }
+  }
+
+  void setFilter(BookingFilter f) {
+    filter = f;
+    search();
+  }
+
+  void clearSearch() {
+    searchText.clear();
+    setFilter(const BookingFilter());
+  }
+
+  Future<void> pickDates() async {
+    final start = parseStorageDate(widget.trip.startDate);
+    final end = parseStorageDate(widget.trip.endDate);
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+      initialDateRange: filter.hasDates
+          ? DateTimeRange(start: filter.from!, end: filter.to!)
+          : start != null && end != null && !end.isBefore(start)
+          ? DateTimeRange(start: start, end: end)
+          : null,
+    );
+    if (picked != null) {
+      setFilter(filter.copyWith(from: picked.start, to: picked.end));
+    }
+  }
+
+  /// Search box, a chip per booking type and a date filter.
+  Widget searchArea() {
+    String day(DateTime d) => formatTripDate(toStorageDate(d));
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+          child: SearchField(
+            controller: searchText,
+            hint: 'Search title, reference, notes or type',
+            onSearch: (q) => setFilter(filter.copyWith(query: q)),
+          ),
+        ),
+        SizedBox(
+          height: 44,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: filter.hasDates
+                    ? InputChip(
+                        avatar: const Icon(Icons.date_range, size: 18),
+                        label: Text(
+                          '${day(filter.from!)} – ${day(filter.to!)}',
+                        ),
+                        onPressed: pickDates,
+                        onDeleted: () =>
+                            setFilter(filter.copyWith(clearDates: true)),
+                        deleteButtonTooltipMessage: 'Remove date filter',
+                      )
+                    : ActionChip(
+                        avatar: const Icon(Icons.date_range, size: 18),
+                        label: const Text('Dates'),
+                        onPressed: pickDates,
+                      ),
+              ),
+              for (final type in bookingTypes)
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: FilterChip(
+                    label: Text(type),
+                    selected: filter.types.contains(type),
+                    onSelected: (on) => setFilter(
+                      filter.copyWith(
+                        types: on
+                            ? {...filter.types, type}
+                            : ({...filter.types}..remove(type)),
+                      ),
+                    ),
+                  ),
+                ),
+              if (!filter.isEmpty)
+                TextButton(
+                  onPressed: clearSearch,
+                  child: const Text('Clear filters'),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 
   @override
   void initState() {
@@ -58,6 +182,7 @@ class _BookingsScreenState extends State<BookingsScreen> {
         loading = false;
         loadError = null;
       });
+      if (!filter.isEmpty) await search();
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -150,11 +275,25 @@ class _BookingsScreenState extends State<BookingsScreen> {
                   ),
                 ),
               )
-            : ListView(
-                padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
+            : Column(
                 children: [
-                  for (final (i, b) in bookings.indexed)
-                    FadeSlideIn(index: i, child: bookingCard(b)),
+                  searchArea(),
+                  Expanded(
+                    child: shown.isEmpty
+                        ? SingleChildScrollView(
+                            child: NoMatches(
+                              what: 'bookings',
+                              onClear: clearSearch,
+                            ),
+                          )
+                        : ListView(
+                            padding: const EdgeInsets.fromLTRB(12, 4, 12, 88),
+                            children: [
+                              for (final (i, b) in shown.indexed)
+                                FadeSlideIn(index: i, child: bookingCard(b)),
+                            ],
+                          ),
+                  ),
                 ],
               ),
       ),

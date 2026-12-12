@@ -3,12 +3,15 @@ import 'package:flutter/material.dart';
 import '../database/trip_database.dart';
 import '../models/expense.dart';
 import '../models/participant.dart';
+import '../models/search_filters.dart';
 import '../utils/trip_helpers.dart';
 import '../widgets/feedback.dart';
 import 'balances_screen.dart';
+import 'expense_filter_sheet.dart';
 import 'expense_form_dialog.dart';
 import 'participants_screen.dart';
 import '../widgets/animations.dart';
+import '../widgets/search_field.dart';
 
 class ExpensesScreen extends StatefulWidget {
   final int tripId;
@@ -33,6 +36,16 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   bool loading = true;
   String? loadError;
 
+  /// Search text and filters. [matches] is null when nothing is filtered.
+  ExpenseFilter filter = const ExpenseFilter();
+  List<Expense>? matches;
+  final searchText = TextEditingController();
+  int _searchRun = 0;
+
+  /// The expenses listed: all of them, or only the matching ones.
+  /// The budget summary always uses all expenses.
+  List<Expense> get shown => matches ?? expenses;
+
   double get totalSpent => expenses.fold(0, (sum, item) => sum + item.amount);
 
   @override
@@ -40,6 +53,98 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     super.initState();
     loadExpenses();
   }
+
+  @override
+  void dispose() {
+    searchText.dispose();
+    super.dispose();
+  }
+
+  /// Runs the search in SQLite. Results of an older, slower search that
+  /// finish after a newer one are ignored.
+  Future<void> search() async {
+    final run = ++_searchRun;
+    if (filter.isEmpty) {
+      setState(() => matches = null);
+      return;
+    }
+    try {
+      final result = await db.searchExpenses(widget.tripId, filter);
+      if (!mounted || run != _searchRun) return;
+      setState(() => matches = result);
+    } catch (e) {
+      if (mounted) showMessage(context, 'Could not search expenses: $e');
+    }
+  }
+
+  void setFilter(ExpenseFilter f) {
+    filter = f;
+    search();
+  }
+
+  void clearSearch() {
+    searchText.clear();
+    setFilter(const ExpenseFilter());
+  }
+
+  Future<void> openFilters() async {
+    final chosen = await showModalBottomSheet<ExpenseFilter>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => ExpenseFilterSheet(initial: filter, people: people),
+    );
+    if (chosen != null) setFilter(chosen);
+  }
+
+  /// The chips for the filters in use, each with its own remove button.
+  List<(String, VoidCallback)> activeFilterChips() {
+    final f = filter;
+    String money(double v) => 'PKR ${formatMoney(v)}';
+    return [
+      if (f.category case final c?) (c, () => setFilter(f.without('category'))),
+      if (f.datePreset != DatePreset.all)
+        (
+          f.datePreset == DatePreset.custom
+              ? '${formatTripDate(toStorageDate(f.from!))} – '
+                    '${formatTripDate(toStorageDate(f.to!))}'
+              : f.datePreset.label,
+          () => setFilter(f.without('date')),
+        ),
+      if (f.minAmount case final v?)
+        ('Min ${money(v)}', () => setFilter(f.without('min'))),
+      if (f.maxAmount case final v?)
+        ('Max ${money(v)}', () => setFilter(f.without('max'))),
+      if (f.paidBy case final id?)
+        ('Paid by ${personName(id)}', () => setFilter(f.without('paidBy'))),
+      if (f.splitMethod case final m?)
+        ('Split: ${m.label}', () => setFilter(f.without('split'))),
+    ];
+  }
+
+  Widget searchBar() => Padding(
+    padding: const EdgeInsets.fromLTRB(12, 8, 4, 4),
+    child: Row(
+      children: [
+        Expanded(
+          child: SearchField(
+            controller: searchText,
+            hint: 'Search title, notes, category or person',
+            onSearch: (q) => setFilter(filter.withQuery(q)),
+          ),
+        ),
+        IconButton(
+          tooltip: 'Filters',
+          onPressed: openFilters,
+          icon: Badge(
+            isLabelVisible: filter.activeFilters > 0,
+            label: Text('${filter.activeFilters}'),
+            child: const Icon(Icons.tune),
+          ),
+        ),
+      ],
+    ),
+  );
 
   Future<void> loadExpenses() async {
     try {
@@ -52,6 +157,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
         loading = false;
         loadError = null;
       });
+      if (!filter.isEmpty) await search(); // keep the results up to date
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -272,21 +378,51 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
         ),
       );
     }
+    // Cards that scroll above the list: summary and group split.
+    final header = <Widget>[
+      summaryCard(),
+      if (people.isNotEmpty) groupSplitCard(),
+    ];
+    final Widget? emptyMessage = shown.isNotEmpty
+        ? null
+        : matches != null
+        ? NoMatches(what: 'expenses', onClear: clearSearch)
+        : const Padding(
+            padding: EdgeInsets.all(24),
+            child: Center(child: Text('No expenses yet. Tap "Add expense".')),
+          );
+    // The search box and filter chips stay at the top while scrolling.
     return Column(
       children: [
-        summaryCard(),
-        if (people.isNotEmpty) groupSplitCard(),
+        searchBar(),
+        ActiveFilters(
+          filters: activeFilterChips(),
+          onClearAll: () => setFilter(filter.cleared()),
+        ),
+        // While searching, the result count is always in view.
+        if (matches case final found?)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+            child: Text(
+              found.isEmpty
+                  ? 'No matching expenses found.'
+                  : '${found.length} of ${expenses.length} expenses · '
+                        'PKR ${formatMoney(found.fold(0.0, (s, e) => s + e.amount))}',
+              style: const TextStyle(color: Colors.grey),
+            ),
+          ),
         Expanded(
-          child: expenses.isEmpty
-              ? const Center(child: Text('No expenses yet. Tap "Add expense".'))
-              : ListView.builder(
-                  padding: const EdgeInsets.only(bottom: 88),
-                  itemCount: expenses.length,
-                  itemBuilder: (_, index) => FadeSlideIn(
-                    index: index,
-                    child: expenseCard(expenses[index]),
-                  ),
-                ),
+          child: ListView.builder(
+            padding: const EdgeInsets.only(bottom: 88),
+            itemCount:
+                header.length + (emptyMessage == null ? shown.length : 1),
+            itemBuilder: (_, index) {
+              if (index < header.length) return header[index];
+              if (emptyMessage != null) return emptyMessage;
+              final i = index - header.length;
+              return FadeSlideIn(index: i, child: expenseCard(shown[i]));
+            },
+          ),
         ),
       ],
     );

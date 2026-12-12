@@ -3,11 +3,13 @@ import 'package:intl/intl.dart';
 
 import '../database/trip_database.dart';
 import '../models/itinerary_item.dart';
+import '../models/search_filters.dart';
 import '../models/trip.dart';
 import '../utils/itinerary_dates.dart';
 import '../utils/trip_helpers.dart';
 import '../widgets/animations.dart';
 import '../widgets/feedback.dart';
+import '../widgets/search_field.dart';
 import 'activity_form_dialog.dart';
 
 /// Key of the "All days" choice in the date strip.
@@ -37,6 +39,165 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
 
   /// An activity to show highlighted, e.g. one just opened from search.
   int? highlightId;
+
+  /// Search mode: the box replaces the title; [results] is null until
+  /// something is typed or filtered.
+  bool searching = false;
+  ActivityFilter filter = const ActivityFilter();
+  List<ItineraryItem>? results;
+  final searchText = TextEditingController();
+  int _searchRun = 0;
+
+  @override
+  void dispose() {
+    searchText.dispose();
+    super.dispose();
+  }
+
+  Future<void> search() async {
+    final run = ++_searchRun;
+    if (filter.isEmpty) {
+      setState(() => results = null);
+      return;
+    }
+    try {
+      final found = await db.searchActivities(trip.id!, filter);
+      if (!mounted || run != _searchRun) return;
+      setState(() => results = found);
+    } catch (e) {
+      if (mounted) showMessage(context, 'Could not search activities: $e');
+    }
+  }
+
+  void setFilter(ActivityFilter f) {
+    filter = f;
+    search();
+  }
+
+  void closeSearch() => setState(() {
+    searching = false;
+    searchText.clear();
+    filter = const ActivityFilter();
+    results = null;
+  });
+
+  Future<void> pickSearchDates() async {
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: dates.isEmpty ? DateTime(2000) : dates.first,
+      lastDate: dates.isEmpty ? DateTime(2100) : dates.last,
+      initialDateRange: filter.hasDates
+          ? DateTimeRange(start: filter.from!, end: filter.to!)
+          : null,
+    );
+    if (picked != null) {
+      setFilter(filter.copyWith(from: picked.start, to: picked.end));
+    }
+  }
+
+  /// Opening a result shows its day with the activity highlighted.
+  void openResult(ItineraryItem i) {
+    closeSearch();
+    showActivity(i);
+  }
+
+  Widget searchBody() {
+    String day(DateTime d) => formatTripDate(toStorageDate(d));
+    final chips = SizedBox(
+      height: 48,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: filter.hasDates
+                ? InputChip(
+                    avatar: const Icon(Icons.date_range, size: 18),
+                    label: Text('${day(filter.from!)} – ${day(filter.to!)}'),
+                    onPressed: pickSearchDates,
+                    onDeleted: () =>
+                        setFilter(filter.copyWith(clearDates: true)),
+                    deleteButtonTooltipMessage: 'Remove date filter',
+                  )
+                : ActionChip(
+                    avatar: const Icon(Icons.date_range, size: 18),
+                    label: const Text('Dates'),
+                    onPressed: pickSearchDates,
+                  ),
+          ),
+          for (final t in TimeFilter.values)
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: ChoiceChip(
+                label: Text(t.label),
+                selected: filter.time == t,
+                onSelected: (_) => setFilter(filter.copyWith(time: t)),
+              ),
+            ),
+        ],
+      ),
+    );
+    final found = results;
+    return Column(
+      children: [
+        chips,
+        const Divider(height: 1),
+        Expanded(
+          child: found == null
+              ? const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Text(
+                      'Search by activity, location or notes, or pick dates.',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                )
+              : found.isEmpty
+              ? SingleChildScrollView(
+                  child: NoMatches(
+                    what: 'activities',
+                    onClear: () {
+                      searchText.clear();
+                      setFilter(const ActivityFilter());
+                    },
+                  ),
+                )
+              : ListView(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+                  children: [
+                    for (final i in found)
+                      Card(
+                        child: ListTile(
+                          leading: const Icon(Icons.event_note),
+                          title: Text(i.title),
+                          subtitle: Text(
+                            [
+                              [
+                                i.isScheduled
+                                    ? formatTripDate(i.date)
+                                    : 'Not scheduled',
+                                if (dayLabelFor(i.date, trip) case final d
+                                    when d.isNotEmpty)
+                                  d,
+                                if (activityTimeRange(i) case final t
+                                    when t.isNotEmpty)
+                                  t,
+                              ].join(' · '),
+                              if (i.location.isNotEmpty) 'At ${i.location}',
+                            ].join('\n'),
+                          ),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => openResult(i),
+                        ),
+                      ),
+                  ],
+                ),
+        ),
+      ],
+    );
+  }
 
   Trip get trip => widget.trip;
   late final dates = tripDates(trip.startDate, trip.endDate);
@@ -360,39 +521,75 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text('${trip.name} itinerary'),
-      bottom: PreferredSize(
-        preferredSize: const Size.fromHeight(20),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-          child: Text(
-            dates.isEmpty
-                ? trip.destination
-                : '${trip.destination} · ${formatTripDate(trip.startDate)} – '
-                      '${formatTripDate(trip.endDate)}',
-            overflow: TextOverflow.ellipsis,
+  Widget build(BuildContext context) => searching
+      ? PopScope(
+          canPop: false, // back closes the search first
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) closeSearch();
+          },
+          child: Scaffold(
+            appBar: AppBar(
+              leading: IconButton(
+                tooltip: 'Close search',
+                icon: const Icon(Icons.arrow_back),
+                onPressed: closeSearch,
+              ),
+              titleSpacing: 0,
+              title: Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: SearchField(
+                  controller: searchText,
+                  autofocus: true,
+                  hint: 'Search activities',
+                  onSearch: (q) => setFilter(filter.copyWith(query: q)),
+                ),
+              ),
+            ),
+            body: searchBody(),
           ),
-        ),
-      ),
-    ),
-    floatingActionButton: FloatingActionButton.extended(
-      onPressed: () => openForm(),
-      icon: const Icon(Icons.add),
-      label: const Text('Activity'),
-    ),
-    body: smoothSwitch(
-      KeyedSubtree(
-        key: ValueKey(
-          loading
-              ? 'loading'
-              : loadError != null
-              ? 'error'
-              : 'ready',
-        ),
-        child: body(),
-      ),
-    ),
-  );
+        )
+      : Scaffold(
+          appBar: AppBar(
+            title: Text('${trip.name} itinerary'),
+            actions: [
+              IconButton(
+                tooltip: 'Search activities',
+                icon: const Icon(Icons.search),
+                onPressed: loading || loadError != null
+                    ? null
+                    : () => setState(() => searching = true),
+              ),
+            ],
+            bottom: PreferredSize(
+              preferredSize: const Size.fromHeight(20),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+                child: Text(
+                  dates.isEmpty
+                      ? trip.destination
+                      : '${trip.destination} · ${formatTripDate(trip.startDate)} – '
+                            '${formatTripDate(trip.endDate)}',
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ),
+          ),
+          floatingActionButton: FloatingActionButton.extended(
+            onPressed: () => openForm(),
+            icon: const Icon(Icons.add),
+            label: const Text('Activity'),
+          ),
+          body: smoothSwitch(
+            KeyedSubtree(
+              key: ValueKey(
+                loading
+                    ? 'loading'
+                    : loadError != null
+                    ? 'error'
+                    : 'ready',
+              ),
+              child: body(),
+            ),
+          ),
+        );
 }

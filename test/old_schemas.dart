@@ -48,9 +48,14 @@ const _steps = <int, List<String>>{
         'CHECK (amount IS NULL OR amount >= 0)',
     'ALTER TABLE expense_shares ADD COLUMN percent REAL',
   ],
+  10: [
+    "ALTER TABLE itinerary ADD COLUMN date TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE itinerary ADD COLUMN endTime TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE itinerary ADD COLUMN location TEXT NOT NULL DEFAULT ''",
+  ],
 };
 
-/// Creates an empty database exactly as app version [version] (1–9) did.
+/// Creates an empty database exactly as app version [version] (1–10) did.
 Future<Database> createOldDatabase(String path, int version) => openDatabase(
   path,
   version: version,
@@ -63,9 +68,13 @@ Future<Database> createOldDatabase(String path, int version) => openDatabase(
   },
 );
 
-/// Every table's columns (name, type, not-null, default), for comparing a
-/// freshly created database with an upgraded one.
+/// Every table's columns (name, type, not-null, default) and every index,
+/// for comparing a freshly created database with an upgraded one.
 Future<Map<String, List<String>>> describeSchema(Database db) async {
+  final indexes = await db.rawQuery(
+    "SELECT name, sql FROM sqlite_master WHERE type = 'index' "
+    'AND sql IS NOT NULL ORDER BY name',
+  );
   final tables = await db.rawQuery(
     "SELECT name FROM sqlite_master WHERE type = 'table' "
     "AND name NOT LIKE 'sqlite_%' AND name != 'android_metadata' ORDER BY name",
@@ -76,5 +85,6 @@ Future<Map<String, List<String>>> describeSchema(Database db) async {
         for (final c in await db.rawQuery('PRAGMA table_info(${t['name']})'))
           '${c['name']} ${c['type']} ${c['notnull']} ${c['dflt_value']}',
       ],
+    'indexes': [for (final i in indexes) '${i['name']}: ${i['sql']}'],
   };
 }

@@ -7,6 +7,7 @@ import '../models/expense.dart';
 import '../models/itinerary_item.dart';
 import '../models/packing_item.dart';
 import '../models/participant.dart';
+import '../models/search_filters.dart';
 import '../models/trip.dart';
 import '../utils/itinerary_dates.dart';
 import '../utils/settlement.dart';
@@ -20,7 +21,7 @@ class TripDatabase {
   static Future<Database>? _opening;
 
   /// The latest database version. Raise it when adding an upgrade step.
-  static const schemaVersion = 10;
+  static const schemaVersion = 11;
 
   /// Opens the database once. If several screens ask at the same moment,
   /// they all wait for the same open instead of opening it twice.
@@ -55,6 +56,7 @@ class TripDatabase {
   ///        (unequal splits: custom amounts and percentages)
   ///   v10 + itinerary.date, .endTime, .location (calendar itinerary);
   ///        old "Day N" labels are matched to real trip dates
+  ///   v11 + indexes on the columns used to load and search a trip's data
   /// Every step only adds tables or nullable columns, so existing rows are
   /// kept. A fresh install creates v1 and then runs the same steps, so new
   /// and upgraded databases always end up identical.
@@ -181,6 +183,19 @@ class TripDatabase {
         "ALTER TABLE itinerary ADD COLUMN location TEXT NOT NULL DEFAULT ''",
       );
       await mapLegacyItineraryDates(db);
+    }
+    if (oldVersion < 11) {
+      // Indexes only speed up lookups; they change no data.
+      for (final sql in const [
+        'CREATE INDEX idx_expenses_trip ON expenses (tripId, date)',
+        'CREATE INDEX idx_itinerary_trip ON itinerary (tripId, date)',
+        'CREATE INDEX idx_bookings_trip ON bookings (tripId, date)',
+        'CREATE INDEX idx_participants_trip ON participants (tripId)',
+        'CREATE INDEX idx_packing_trip ON packing_items (tripId)',
+        'CREATE INDEX idx_shares_person ON expense_shares (participantId)',
+      ]) {
+        await db.execute(sql);
+      }
     }
   }
 
@@ -536,4 +551,150 @@ class TripDatabase {
 
   Future<int> deleteBooking(int id) async =>
       (await database).delete('bookings', where: 'id = ?', whereArgs: [id]);
+
+  // ------------------------------------------------------------- search
+
+  /// Turns search text into a LIKE pattern that matches it anywhere.
+  /// %, _ and \ typed by the user are escaped, so they match literally
+  /// instead of acting as wildcards. Use with "ESCAPE '\'".
+  @visibleForTesting
+  static String likePattern(String text) {
+    final escaped = text
+        .trim()
+        .replaceAll(r'\', r'\\')
+        .replaceAll('%', r'\%')
+        .replaceAll('_', r'\_');
+    return '%$escaped%';
+  }
+
+  static const _like = r"LIKE ? ESCAPE '\'";
+
+  /// A trip's expenses matching the search text and every chosen filter,
+  /// newest first. All values are passed as SQL parameters, never pasted
+  /// into the SQL text. Text matching ignores upper/lower case.
+  Future<List<Expense>> searchExpenses(
+    int tripId,
+    ExpenseFilter f, {
+    DateTime? today,
+  }) async {
+    final db = await database;
+    final where = <String>['e.tripId = ?'];
+    final args = <Object?>[tripId];
+    if (f.query.trim().isNotEmpty) {
+      final q = likePattern(f.query);
+      where.add(
+        '(e.title $_like OR e.notes $_like OR e.category $_like '
+        'OR e.paidBy IN (SELECT id FROM participants WHERE tripId = ? '
+        'AND name $_like) '
+        'OR e.id IN (SELECT s.expenseId FROM expense_shares s '
+        'JOIN participants p ON p.id = s.participantId WHERE p.name $_like))',
+      );
+      args.addAll([q, q, q, tripId, q, q]);
+    }
+    if (f.category != null) {
+      where.add('e.category = ?');
+      args.add(f.category);
+    }
+    final range = presetRange(
+      f.datePreset,
+      today ?? DateTime.now(),
+      from: f.from,
+      to: f.to,
+    );
+    if (range != null) {
+      where.add('e.date BETWEEN ? AND ?');
+      args.addAll([range.from, range.to]);
+    }
+    if (f.minAmount != null) {
+      where.add('e.amount >= ?');
+      args.add(f.minAmount);
+    }
+    if (f.maxAmount != null) {
+      where.add('e.amount <= ?');
+      args.add(f.maxAmount);
+    }
+    if (f.paidBy != null) {
+      where.add('e.paidBy = ?');
+      args.add(f.paidBy);
+    }
+    if (f.splitMethod != null) {
+      // Only split expenses have a meaningful split method.
+      where.add('e.paidBy IS NOT NULL AND e.splitMethod = ?');
+      args.add(f.splitMethod!.code);
+    }
+    final rows = await db.rawQuery(
+      'SELECT e.* FROM expenses e WHERE ${where.join(' AND ')} '
+      'ORDER BY e.date DESC, e.id DESC',
+      args,
+    );
+    return _withShares(
+      db,
+      rows,
+      'JOIN expenses e ON e.id = s.expenseId WHERE e.tripId = ?',
+      [tripId],
+    );
+  }
+
+  /// A trip's bookings matching the text, types and date range, in the
+  /// usual date order. With a date range, undated bookings are left out.
+  Future<List<Booking>> searchBookings(int tripId, BookingFilter f) async {
+    final where = <String>['tripId = ?'];
+    final args = <Object?>[tripId];
+    if (f.query.trim().isNotEmpty) {
+      final q = likePattern(f.query);
+      where.add(
+        '(title $_like OR reference $_like OR notes $_like OR type $_like)',
+      );
+      args.addAll([q, q, q, q]);
+    }
+    if (f.types.isNotEmpty) {
+      where.add('type IN (${List.filled(f.types.length, '?').join(', ')})');
+      args.addAll(f.types);
+    }
+    if (f.hasDates) {
+      final r = rangeOf(f.from!, f.to!);
+      where.add("date != '' AND date BETWEEN ? AND ?");
+      args.addAll([r.from, r.to]);
+    }
+    final rows = await (await database).query(
+      'bookings',
+      where: where.join(' AND '),
+      whereArgs: args,
+    );
+    return rows.map(Booking.fromMap).toList()..sort(compareBookings);
+  }
+
+  /// A trip's activities matching the text, date range and time filter,
+  /// in calendar order. With a date range, unscheduled ones are left out.
+  Future<List<ItineraryItem>> searchActivities(
+    int tripId,
+    ActivityFilter f,
+  ) async {
+    final where = <String>['tripId = ?'];
+    final args = <Object?>[tripId];
+    if (f.query.trim().isNotEmpty) {
+      final q = likePattern(f.query);
+      where.add('(title $_like OR location $_like OR notes $_like)');
+      args.addAll([q, q, q]);
+    }
+    if (f.hasDates) {
+      final r = rangeOf(f.from!, f.to!);
+      where.add("date != '' AND date BETWEEN ? AND ?");
+      args.addAll([r.from, r.to]);
+    }
+    switch (f.time) {
+      case TimeFilter.timed:
+        where.add("time != ''");
+      case TimeFilter.untimed:
+        where.add("time = ''");
+      case TimeFilter.any:
+        break;
+    }
+    final rows = await (await database).query(
+      'itinerary',
+      where: where.join(' AND '),
+      whereArgs: args,
+    );
+    return rows.map(ItineraryItem.fromMap).toList()..sort(compareActivities);
+  }
 }
