@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'database/trip_database.dart';
+import 'models/itinerary_item.dart';
 import 'models/trip.dart';
 import 'screens/bookings_screen.dart';
 import 'screens/expenses_screen.dart';
@@ -9,6 +10,7 @@ import 'screens/itinerary_screen.dart';
 import 'screens/packing_screen.dart';
 import 'screens/trip_form_dialog.dart';
 import 'screens/trip_overview_screen.dart';
+import 'utils/itinerary_dates.dart';
 import 'utils/photo_store.dart';
 import 'utils/trip_helpers.dart';
 import 'utils/trip_summary.dart';
@@ -85,6 +87,23 @@ class _TripsHomeState extends State<TripsHome> {
       builder: (_) => TripFormDialog(trip: existing),
     );
     if (trip == null) return;
+    // New dates may leave planned activities outside the trip: ask first.
+    var unschedule = <int>[];
+    if (existing != null &&
+        (existing.startDate != trip.startDate ||
+            existing.endDate != trip.endDate)) {
+      try {
+        final items = await TripDatabase.instance.getItems(existing.id!);
+        final outside = activitiesOutside(items, trip.startDate, trip.endDate);
+        if (outside.isNotEmpty) {
+          if (!mounted || !await confirmUnschedule(outside)) return;
+          unschedule = [for (final i in outside) i.id!];
+        }
+      } catch (e) {
+        if (mounted) showMessage(context, 'Could not check activities: $e');
+        return;
+      }
+    }
     try {
       // Copy a newly chosen photo into the app's folder before saving.
       final saved = trip.photoPath == null
@@ -93,7 +112,7 @@ class _TripsHomeState extends State<TripsHome> {
       if (existing == null) {
         await TripDatabase.instance.add(saved);
       } else {
-        await TripDatabase.instance.update(saved);
+        await TripDatabase.instance.update(saved, unschedule: unschedule);
       }
       // The old photo is deleted only after the trip was saved.
       if (existing?.photoPath != saved.photoPath) {
@@ -106,6 +125,50 @@ class _TripsHomeState extends State<TripsHome> {
       if (!mounted) return;
       showMessage(context, 'Could not save trip: $e');
     }
+  }
+
+  /// Lists activities that fall outside a trip's new dates. Returns true
+  /// to save anyway and move them to "Not scheduled" (nothing is deleted).
+  Future<bool> confirmUnschedule(List<ItineraryItem> outside) async {
+    final shown = outside.take(5).toList();
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(
+          outside.length == 1
+              ? '1 activity is outside the new dates'
+              : '${outside.length} activities are outside the new dates',
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final i in shown)
+                Text('• ${i.title} (${formatTripDate(i.date)})'),
+              if (outside.length > shown.length)
+                Text('• and ${outside.length - shown.length} more'),
+              const SizedBox(height: 12),
+              const Text(
+                'If you save, they move to "Not scheduled" in the itinerary '
+                'so you can give them new dates. Nothing is deleted.',
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Save and unschedule'),
+          ),
+        ],
+      ),
+    );
+    return yes ?? false;
   }
 
   Future<void> confirmDelete(Trip t) async {

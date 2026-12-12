@@ -119,22 +119,34 @@ void main() {
   });
 
   group('ActivityFormDialog', () {
-    testWidgets('requires day and activity; time is optional', (tester) async {
+    const trip = Trip(
+      id: 1,
+      name: 'Murree',
+      destination: 'Murree',
+      startDate: '2026-12-10',
+      endDate: '2026-12-12',
+      budget: 0,
+    );
+
+    testWidgets('requires a title; date preset; times optional', (
+      tester,
+    ) async {
       final results = await openDialog(
         tester,
-        const ActivityFormDialog(tripId: 1, defaultDay: 'Day 2'),
+        ActivityFormDialog(trip: trip, initialDate: DateTime(2026, 12, 11)),
       );
-      expect(find.text('Day 2'), findsOneWidget);
-      expect(find.text('No time set'), findsOneWidget);
+      expect(find.text('Friday, 11 December · Day 2'), findsOneWidget);
+      expect(find.text('No time set'), findsNWidgets(2)); // start and end
 
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
       expect(find.text('Enter an activity'), findsOneWidget);
 
-      await tester.enterText(find.byType(TextFormField).at(1), 'Mall Road');
+      await tester.enterText(find.byType(TextFormField).at(0), 'Mall Road');
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
       final saved = results.single as ItineraryItem;
+      expect(saved.date, '2026-12-11');
       expect(saved.day, 'Day 2');
       expect(saved.time, '');
       expect(saved.title, 'Mall Road');
@@ -146,11 +158,12 @@ void main() {
       final results = await openDialog(
         tester,
         ActivityFormDialog(
-          tripId: 1,
+          trip: trip,
           item: ItineraryItem(
             id: 4,
             tripId: 1,
             day: 'Day 1',
+            date: '2026-12-10',
             time: 'after lunch',
             title: 'Museum',
             notes: '',
@@ -160,7 +173,7 @@ void main() {
       expect(find.text('after lunch'), findsOneWidget);
       await tester.tap(find.byTooltip('Clear time'));
       await tester.pump();
-      expect(find.text('No time set'), findsOneWidget);
+      expect(find.text('No time set'), findsNWidgets(2));
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
       expect((results.single as ItineraryItem).time, '');
@@ -215,18 +228,19 @@ void main() {
       expect(tester.takeException(), isNull); // no overflow errors
     });
 
-    testWidgets('itinerary groups by day and sorts times', (tester) async {
+    testWidgets('itinerary groups by date and sorts times', (tester) async {
       await tester.runAsync(() async {
-        for (final (day, time, title) in [
-          ('Day 2', '14:00', 'Lunch'),
-          ('Day 10', '', 'Fly home'),
-          ('Day 2', '09:30', 'Breakfast'),
-          ('Day 1', '', 'Arrive'),
+        for (final (date, time, title) in [
+          ('2026-12-11', '14:00', 'Lunch'),
+          ('', '', 'Fly home'), // an old "Day 10" that had no date
+          ('2026-12-11', '09:30', 'Breakfast'),
+          ('2026-12-10', '', 'Arrive'),
         ]) {
           await TripDatabase.instance.addItem(
             ItineraryItem(
               tripId: tripId,
-              day: day,
+              day: date.isEmpty ? 'Day 10' : '',
+              date: date,
               time: time,
               title: title,
               notes: '',
@@ -241,16 +255,23 @@ void main() {
       await settleDb(tester);
 
       final order = [
-        'Day 1',
+        'Thursday, 10 December – Day 1',
         'Arrive',
-        'Day 2',
+        'Friday, 11 December – Day 2',
         'Breakfast',
         'Lunch',
-        'Day 10',
-        'Fly home',
+        'Saturday, 12 December – Day 3',
       ].map((t) => tester.getTopLeft(find.text(t)).dy).toList();
       expect(order, [...order]..sort());
-      expect(find.text('9:30 AM'), findsOneWidget);
+      expect(find.text('9:30 AM · Day 2'), findsOneWidget);
+      // Old undated activity is kept in its own group, at the end.
+      await tester.scrollUntilVisible(
+        find.text('Fly home'),
+        200,
+        scrollable: find.byType(Scrollable).last, // the list, not the strip
+      );
+      expect(find.text('Not scheduled'), findsOneWidget);
+      expect(find.textContaining('Was "Day 10"'), findsOneWidget);
     });
 
     testWidgets('zero budget with spending shows over budget', (tester) async {

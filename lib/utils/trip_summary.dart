@@ -37,6 +37,9 @@ class TripSummary {
   final int expenseCount;
   final List<CategoryTotal> byCategory;
   final int activities;
+
+  /// Activities without a date (see the itinerary's "Not scheduled").
+  final int unscheduled;
   final int people;
   final int packed;
   final int packingTotal;
@@ -52,6 +55,7 @@ class TripSummary {
     required this.expenseCount,
     required this.byCategory,
     required this.activities,
+    this.unscheduled = 0,
     required this.people,
     required this.packed,
     required this.packingTotal,
@@ -102,6 +106,7 @@ class TripSummary {
       expenseCount: expenses.length,
       byCategory: byCategory,
       activities: itinerary.length,
+      unscheduled: itinerary.where((i) => !i.isScheduled).length,
       people: people.length,
       packed: packing.where((i) => i.packed).length,
       packingTotal: packing.length,

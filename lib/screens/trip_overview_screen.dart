@@ -302,7 +302,10 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
           sectionTile(
             Icons.event_note,
             'Itinerary',
-            plural(s.activities, 'activity', 'activities'),
+            s.unscheduled == 0
+                ? plural(s.activities, 'activity', 'activities')
+                : '${plural(s.activities, 'activity', 'activities')} · '
+                      '${s.unscheduled} not scheduled',
             ItineraryScreen(trip: trip),
           ),
           sectionTile(
