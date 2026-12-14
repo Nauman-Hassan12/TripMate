@@ -41,6 +41,8 @@ dependencies:
   pdf: ^3.13.1 # builds the PDF trip report
   printing: ^5.15.1 # previews, prints and shares the report
   file_picker: ^13.6.1 # save files and choose a backup (system file picker)
+  archive: ^4.7.1 # packs backups into one ZIP file
+  share_plus: ^13.3.1 # share a backup with the phone's share sheet
 
 dev_dependencies:
   flutter_test:

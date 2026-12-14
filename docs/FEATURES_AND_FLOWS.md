@@ -27,26 +27,29 @@ It covers the whole life of a trip:
 
 ## 1. Feature list
 
-TripMate has **12 modules**. Every module reads and writes to the same SQLite database.
+TripMate has **15 modules**. Every module reads and writes to the same SQLite database.
 
 | # | Module | What the user can do |
 |---|---|---|
 | 1 | **Trips** | Create, view, edit and delete trips with name, destination, start/end dates, budget (PKR) and an optional cover photo |
 | 2 | **Trip overview** | See one trip's dashboard: length, budget per day, spending per day, spending by category, and live counts for every section |
-| 3 | **Itinerary** | Plan activities by day and time, grouped by day and sorted in time order |
+| 3 | **Itinerary (calendar)** | Plan activities on real trip dates with start/end time and location; a date strip shows each day |
 | 4 | **Expenses** | Record spending with category, date and notes; see budget used, remaining or over budget |
 | 5 | **People** | Add the friends sharing the trip's costs |
-| 6 | **Split expenses** | Mark who paid an expense and who shares it equally |
+| 6 | **Split expenses** | Mark who paid and who shares an expense: equally, by custom amounts, or by percentage |
 | 7 | **Balances / settle up** | See what each person paid, their fair share, who owes money, and the fewest payments needed to settle everyone |
 | 8 | **Packing checklist** | Keep a categorised packing list, tick items off, see "X of Y packed" |
 | 9 | **Bookings** | Save hotel, bus, flight, train and car bookings with reference numbers, dates and notes |
 | 10 | **Fuel estimator** | Calculate the fuel cost of a road trip, split it per person, and save it as an expense |
 | 11 | **Cover pictures** | Each trip gets a painted landscape, or the user can choose their own photo from the gallery |
 | 12 | **Trip status and smart ordering** | Each trip shows "In 12 days", "Day 2 of 4" or "Finished"; current trips appear first |
+| 13 | **Search and filters** | Search and filter expenses, bookings and activities |
+| 14 | **PDF trip report** | A professional A4 report of the whole trip to preview, share or save |
+| 15 | **Backup and restore** | Save all data and photos to one ZIP file, and restore it safely |
 
 Cross-cutting features:
 - **Works fully offline.** Data is saved on the phone and survives closing the app.
-- **Safe upgrades.** The database has gone through 8 versions, and older data is kept on every upgrade.
+- **Safe upgrades.** The database has gone through 11 versions, and older data is kept on every upgrade.
 - **No half-saved data.** Related changes are saved together using transactions.
 - **Input validation** on every form, with clear messages.
 - **Confirmation before deleting** anything.
@@ -84,7 +87,8 @@ When the app opens, it opens the database (creating or upgrading it if needed) a
 
 - Destination, dates with length (*"22 Dec 2026 – 26 Dec 2026 · 5 days"*), and budget.
 - Three shortcut buttons: **Itinerary**, **Expenses**, **Packing**.
-- A **⋮ menu**: Bookings, Fuel estimator, Edit trip, Delete trip.
+- A **⋮ menu**: Bookings, Fuel estimator, Trip report, Edit trip, Delete trip.
+- A **Settings** (gear) button in the top bar opens Data management (see 2.12).
 
 **What each action does on Home:**
 
@@ -95,7 +99,7 @@ When the app opens, it opens the database (creating or upgrading it if needed) a
 | Taps **Itinerary / Expenses / Packing** | Opens that screen for this trip |
 | ⋮ → **Bookings** | Opens the bookings screen |
 | ⋮ → **Fuel estimator** | Opens the fuel calculator |
-| ⋮ → **Edit trip** | Opens the trip form filled with this trip's data |
+| ⋮ → **Edit trip** | Opens the trip form filled with this trip's data. If the new dates leave some activities outside the trip, a dialog lists them ("N activities are outside the new dates"); **Save and unschedule** saves the trip and moves them to "Not scheduled" in one transaction, **Cancel** changes nothing. |
 | ⋮ → **Delete trip** | Asks *"Delete "<name>"? This also deletes its itinerary, expenses, people, packing list and bookings. This cannot be undone."* **Delete** removes the trip **and all its data in one transaction**, deletes its photo file, and shows "Trip deleted". **Cancel** does nothing. |
 | No trips yet | Shows "No trips yet", a short description, and a **Create your first trip** button |
 | Database cannot be read | Shows the error and a **Retry** button |
@@ -138,17 +142,23 @@ A dashboard for one trip with a large picture header that shrinks into the top b
 | Packing | Packing list | "1 of 2 packed" / "No items yet" |
 | Bookings | Bookings screen | "1 booking · first: Eagle Nest, 21 Dec 2026" |
 | Fuel estimator | Fuel calculator | "Work out the fuel cost of driving there" |
+| Balances | Balances screen | "No split expenses yet" / "Everyone is settled up" / "2 payments to settle up" |
+
+Below the sections, a **Generate Trip Report** card (and a PDF button in the top bar) opens the report screen (see 2.11).
 
 When the user comes back from any of these screens, **the overview reloads its numbers**. For example, after adding an expense, "Spent" and the category bars update straight away.
 
 ### 2.4 Itinerary
 
-**Shows:** activities grouped under **day headings** ("Day 1", "Day 2", …). Days are ordered by number, so Day 2 comes before Day 10. Within a day, activities without a time come first, then in time order. Each activity shows its title, time ("9:30 AM") and notes.
+**Shows:** a **date strip** with a chip for every trip day (plus all days and, when needed, "Not scheduled"), and activities under headings such as **"Wednesday, 23 December – Day 2"**. Within a day, activities without a time come first, then in time order. Each activity shows its title, time range ("9:30 AM – 11:00 AM"), location and notes. A day with nothing planned says "Nothing planned for this day yet."
 
 | User does | What happens |
 |---|---|
-| **+ Activity** | Form: Day (required, e.g. "Day 1"), Time (optional, clock picker, clearable), Activity (required), Notes / place. The Day field is pre-filled with the latest day in the plan ("Day 1" for an empty plan). |
-| Save | "Activity added"; the activity appears under its day in the correct order |
+| Tap a day chip | Shows only that day; **+ Activity** then starts on that date |
+| **+ Activity** | Form: Date (calendar limited to the trip's dates), Start time and End time (optional, clearable; the end must be after the start), Activity (required), Location, Notes |
+| Save | "Activity added"; the activity appears under its date in the correct order |
+| **Search** (magnifier) | Search box for title, location and notes, with **Dates** and time filters ("Any time" / "With a time" / "Without a time"). Tapping a result closes search and highlights that activity. |
+| Activities from an older version | "Day 3" is moved to the trip's third date. If that is outside the trip, it goes under **Not scheduled** and shows *Was "Day 10"* until given a date. |
 | Tap an activity / ⋮ → Edit | Same form, filled in; "Activity updated" |
 | ⋮ → Delete | Asks *Delete "<title>"?*, then "Activity deleted" |
 
@@ -163,7 +173,10 @@ When the user comes back from any of these screens, **the overview reloads its n
 | User does | What happens |
 |---|---|
 | **+ Add expense** | Form: Title, Amount (PKR), Category (Food, Transport, Accommodation, Shopping, Activities, Other), Date (calendar), Notes |
-| Choose **Paid by** = a person | A **"Shared equally by"** section appears with a chip per person, all ticked by default, and shows each person's share live ("PKR 1,000 each") |
+| Choose **Paid by** = a person | A **"Shared by"** section appears with a chip per person, all ticked by default, and a **Equal / Amount / %** switch |
+| **Equal** | Shows each person's share live ("PKR 1,000 each") |
+| **Amount** | A PKR box per person; the status line says "PKR 500 remaining to allocate.", "Allocated amounts exceed the expense by PKR 200." or "Fully allocated." Saving is blocked until it adds up exactly. |
+| **%** | A percentage box per person; "Total allocated: 80%". Saving is blocked until it is exactly 100%. Shares are turned into paisa so they add up exactly. |
 | Untick everyone | Error: "Choose at least one person who shares this" |
 | Paid by = **Not split** | The expense counts towards the budget but not towards group balances |
 | Save | "Expense added"; the summary and bar update. The expense and its "shared by" list are saved **together in one transaction**. |
@@ -171,6 +184,8 @@ When the user comes back from any of these screens, **the overview reloads its n
 | ⋮ → Delete | Asks *Delete "<title>"? PKR X will be removed from this trip.*; deletes the expense and its shares together |
 | **People** (top-right) | Opens the People screen; on return, the expense list reloads |
 | **Who owes whom ›** | Opens Balances |
+| Type in the **search box** (pinned at the top) | Matches title and notes as you type (after a short pause); "2 of 5 expenses · PKR 30,100" or **"No matching expenses found."** |
+| **Filters** | A sheet with category, date (All dates / Today / This week / This month / Custom range), minimum and maximum amount, paid by, and split method; **Show results** applies them. Active filters appear as chips that can be removed one by one, or all at once. The budget summary always uses all expenses. |
 
 ### 2.6 People
 
@@ -208,6 +223,7 @@ When the user comes back from any of these screens, **the overview reloads its n
 | **+ Add booking** | Form: Type, Title (required), Reference/seat, Date (optional, opens on the trip's start date), Time (optional), Notes (address, phone). Date and time can be cleared. |
 | Tap the **copy** icon next to Ref | The reference number is copied to the clipboard; "Reference copied" |
 | ⋮ → Edit / Delete | Edit the booking, or delete it after confirmation |
+| Search box / type chips / **Dates** | Search title, reference and notes; filter by booking type and date range; **Clear filters** resets them |
 
 ### 2.10 Fuel estimator
 
@@ -225,6 +241,31 @@ When the user comes back from any of these screens, **the overview reloads its n
 |---|---|
 | Enters an invalid value (0, negative, letters) | The field shows an error and no result is shown |
 | **Save as expense** | Adds a **Transport** expense "Fuel (estimate)", rounded to whole rupees and dated on the trip's start date, with the details in its notes ("600 km at 12 km/l, PKR 265/litre"). It then appears in Expenses, the budget and the overview. |
+
+### 2.11 Trip report (PDF)
+
+Opened from the overview (**Generate Trip Report**) or the trip's ⋮ menu. The PDF is built in the background ("Creating your PDF…"), so the app does not freeze.
+
+| Section | Contents |
+|---|---|
+| A. Cover | Trip name, destination, dates, photo or landscape colour, created date |
+| B. Trip overview | Destination, dates, length, status, people, counts |
+| C. Budget summary | Budget, spent, remaining / over budget, per day, spending by category |
+| D. Expenses | Table: date, title, category, paid by, split, amount (headers repeat on every page) |
+| E. Group financial summary | Each person's paid / share / net, and the settle-up payments |
+| F. Itinerary | Activities by date, with time range and location; unscheduled ones listed separately |
+| G. Bookings | Type, title, reference, date and time |
+| H. Final summary | The key totals in one place |
+
+Every page has "Page N of M". Buttons: **Preview** (zoomable), **Share** (any app, e.g. WhatsApp), **Save** (choose a folder), **Generate again**.
+
+### 2.12 Settings → Data management (backup and restore)
+
+| User does | What happens |
+|---|---|
+| **Create backup** | Builds `TripMate_Backup_yyyy-MM-dd.zip` (all tables as JSON + trip photos). "Backup ready" shows the size and counts; **Share** or **Save to phone**. "Backup shared"/"Backup saved", and the **Last backup** card updates. |
+| **Restore backup** | Pick a ZIP. It is fully checked first; a bad file shows **"Cannot restore this backup"** with the reason (e.g. "This file is not a valid ZIP backup."). A good file shows what it contains and the warning *"Restoring this backup may replace your existing TripMate data. Make sure you have a recent backup before continuing."* **Restore** (red) replaces everything in one transaction; "Backup restored". **Cancel** changes nothing. |
+| **Backup information** | Explains what a backup contains and how to keep it safe |
 
 ---
 
@@ -278,15 +319,15 @@ Design rules:
 - **All SQL is in one class**, which makes it easy to check and explain.
 - **Calculations live in plain functions** (in `utils`), so they can be unit tested without the UI.
 
-### 4.2 Database (SQLite, version 8, 7 tables)
+### 4.2 Database (SQLite, version 11, 7 tables)
 
 | Table | Columns | Purpose |
 |---|---|---|
 | `trips` | id, name, destination, startDate, endDate, budget, photoPath | One row per trip; photoPath is NULL when using the landscape |
-| `itinerary` | id, tripId, day, time, title, notes | Activities |
-| `expenses` | id, tripId, title, amount, category, date, notes, paidBy | Spending; paidBy = person id, or NULL if not split |
+| `itinerary` | id, tripId, day, time, title, notes, date, endTime, location | Activities; `date` empty = not scheduled |
+| `expenses` | id, tripId, title, amount, category, date, notes, paidBy, splitMethod | Spending; paidBy = person id, or NULL if not split; splitMethod = equal / amount / percent |
 | `participants` | id, tripId, name | People on a trip |
-| `expense_shares` | expenseId, participantId (primary key: both) | Who shares each split expense (a many-to-many link table) |
+| `expense_shares` | expenseId, participantId (primary key: both), amount (paisa), percent | Who shares each split expense and how much (a many-to-many link table) |
 | `packing_items` | id, tripId, name, category, packed (0/1) | Packing list |
 | `bookings` | id, tripId, type, title, reference, date, time, notes | Bookings |
 
@@ -304,19 +345,27 @@ Dates are stored as `yyyy-MM-dd` and times as `HH:mm`, so they sort correctly as
 | v6 | + `packing_items` |
 | v7 | + `bookings` |
 | v8 | + `trips.photoPath` |
+| v9 | + `expenses.splitMethod` (default `equal`), + `expense_shares.amount` and `percent`; existing splits filled in as exact equal shares |
+| v10 | + `itinerary.date`, `endTime`, `location`; existing "Day N" mapped to the trip's Nth date |
+| v11 | Indexes on `tripId` in each child table and on `expense_shares.participantId` |
 
-Every step only **adds** a table or an empty column, so existing data is never lost. A fresh install runs the same steps, so a new phone and an upgraded phone end up with identical databases. Tests check this from every older version. This was also confirmed on the Android emulator: a trip saved by an older version was still there after upgrading.
+Every step only **adds** a table, a column with a default, or an index (v9 and v10 also fill the new columns from the old data inside the same upgrade), so existing data is never lost. A fresh install runs the same steps, so a new phone and an upgraded phone end up with identical databases. Tests check this from every older version. This was also confirmed on the Android emulator: a trip saved by an older version was still there after upgrading.
 
 **Keeping data consistent (transactions):**
 - **Deleting a trip** deletes its expense shares, expenses, itinerary, people, packing items, bookings and the trip itself **in one transaction**. If anything fails, nothing is deleted, so no "orphan" rows are left.
 - **Saving an expense** saves the expense row and its `expense_shares` rows together.
 - **Add common items** inserts all items together.
+- **Changing trip dates** and unscheduling activities happen together.
+- **Restoring a backup** deletes and re-inserts all 7 tables in one transaction. New photo files are written first and removed again if the database step fails; the old photos are removed only after success.
 - **A person cannot be deleted** while any expense uses them (as payer or sharer).
 
 ### 4.3 Group split and settle-up algorithm (`utils/settlement.dart`)
 
 1. **Work in paisa (whole numbers)**, not rupees with decimals, to avoid rounding errors. PKR 1,000 split 3 ways = 100,000 paisa → 33,334 + 33,333 + 33,333. The leftover paisa go to the first people, so the **shares always add up exactly**.
-2. For every split expense: the **payer is credited** the full amount, and each **sharer is charged** their share.
+2. For every split expense: the **payer is credited** the full amount, and each **sharer is charged** their share:
+   - **Equal:** as above.
+   - **Amount:** the stored paisa amounts (they must add up to the expense).
+   - **Percent:** percentages become paisa by the *largest remainder* method: each person gets the rounded-down part, then the leftover paisa go to those with the largest remainders (ties by order). So the shares always add up exactly.
 3. Each person's **net = paid − share**. Positive means others owe them; negative means they owe.
 4. **Settle up (greedy):** repeatedly, the person who **owes the most** pays the person who is **owed the most**, as much as possible. This needs **at most (number of people − 1) payments**. Ties are broken by id, so the list is always the same.
 5. Tested on **200 randomly generated trips**: the balances always sum to zero, and the payments always settle everyone exactly.
@@ -340,6 +389,12 @@ Every step only **adds** a table or an empty column, so existing data is never l
 - **Photos** (`utils/photo_store.dart`): the chosen photo is **copied** into the app's private folder.
   - Replacing a photo or deleting the trip deletes the old copy.
   - If a photo file goes missing, the app shows the landscape instead of crashing.
+
+### 4.5a Search, report and backup inside
+
+- **Search** builds one SQL query with `?` parameters (never string-joining user input). User text is escaped so `%` and `_` are matched literally (`LIKE ? ESCAPE '\'`). The v11 indexes keep it fast.
+- **PDF** (`utils/trip_report.dart`) uses the `pdf` package with bundled Roboto fonts (so it works offline) and runs in a background isolate (`Isolate.run`).
+- **Backup** (`utils/backup_service.dart`) writes `backup.json` (app id, backup format version 1, schema version, created time, all tables) and `photos/…` into a ZIP using `archive`. Before restoring, it checks the app id, versions, every table and column, value types and allowed values, duplicate ids, links between rows (e.g. an expense's trip exists), and that every photo is a real image with a safe name.
 
 ### 4.6 Animations
 
@@ -389,10 +444,15 @@ All animations run once and stop, so they don't drain the battery.
 
 ## 7. Testing
 
-**118 automated tests** run on a computer using a real SQLite database (`flutter test`), plus `flutter analyze` with no issues. They cover:
+**TESTCOUNT automated tests** run on a computer using a real SQLite database (`flutter test`), plus `flutter analyze` with no issues. They cover:
 - Every validation rule and formatting function (money, dates, times).
 - Every form dialog: valid input, invalid input, editing.
-- **Database upgrades from every older version (v1–v7) to v8**, checking that data is kept and that fresh and upgraded databases match.
+- **Database upgrades from every older version (v1–v10) to v11**, checking that data is kept and that fresh and upgraded databases match (built from frozen copies of each old schema).
+- Unequal splits: amounts, percentages (exact to the paisa), the form's messages, and balances.
+- Calendar itinerary: legacy "Day N" mapping, the date strip, end-time checks, unscheduling on trip date changes.
+- Search and filters: each filter, combinations, `%`/`_` escaping, and the screens.
+- The PDF report: contents of every section, page numbers, long trips, a missing photo.
+- Backup and restore: a full round trip with photos, damaged/tampered/newer-version files refused, rollback on failure, older-schema backups, and the Settings screen flow.
 - That deleting a trip leaves **no orphan rows** in any table and does not touch other trips.
 - The settle-up maths, including **200 random trips**.
 - The fuel, trip length, status, ordering and summary calculations, including year-end and daylight-saving edge cases.
@@ -407,15 +467,15 @@ All animations run once and stop, so they don't drain the battery.
 ## 8. Limitations and possible future work
 
 **Current limitations:**
-- The itinerary "Day" is typed ("Day 1"); it is not linked to calendar dates.
 - Booking and expense dates are not checked against the trip's dates.
-- Data lives only on the phone, with no backup or sync. This is by design: no server is used.
-- Expenses can only be split **equally**.
+- There is no sync between phones; moving data means a backup ZIP (by design: no server).
+- Share, save and file-picker screens belong to the phone and were tested with fakes in the automated tests; they need checking on a device.
+- The PDF font (Roboto) has no Urdu letters.
+- A restore replaces all data (it does not merge).
 
 **Possible future work:**
-- Unequal splits (by amount or percentage) and marking a payment as "settled".
-- Export a trip summary as a PDF, or share it on WhatsApp.
-- Backup and restore of the database file.
+- Marking a payment as "settled".
+- Automatic scheduled backups.
 - Charts for spending over time.
 - Reminders before a booking date.
 - A dark theme.

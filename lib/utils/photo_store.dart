@@ -22,6 +22,9 @@ class PhotoStore {
     return dir;
   }
 
+  /// The folder's full path (created if needed).
+  static Future<String> folderPath() async => (await _folder()).path;
+
   /// True if [path] is a photo this store already keeps.
   static Future<bool> owns(String path) async =>
       isWithin((await _folder()).path, path);

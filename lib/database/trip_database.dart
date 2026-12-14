@@ -697,4 +697,71 @@ class TripDatabase {
     );
     return rows.map(ItineraryItem.fromMap).toList()..sort(compareActivities);
   }
+
+  // ------------------------------------------------------ backup/restore
+
+  /// Every row of every table, for a backup.
+  Future<Map<String, List<Map<String, Object?>>>> exportAllTables() async {
+    final db = await database;
+    const order = {
+      'trips': 'id',
+      'participants': 'id',
+      'expenses': 'id',
+      'expense_shares': 'expenseId, participantId',
+      'itinerary': 'id',
+      'packing_items': 'id',
+      'bookings': 'id',
+    };
+    return {
+      for (final MapEntry(key: table, value: by) in order.entries)
+        table: [
+          for (final row in await db.query(table, orderBy: by))
+            Map<String, Object?>.of(row),
+        ],
+    };
+  }
+
+  /// Photo files used by trips now (cleaned up after a restore).
+  Future<List<String>> allPhotoPaths() async => [
+    for (final r in await (await database).query(
+      'trips',
+      columns: ['photoPath'],
+      where: 'photoPath IS NOT NULL',
+    ))
+      r['photoPath'] as String,
+  ];
+
+  /// Replaces ALL data with [tables] (already checked by the backup code)
+  /// in one transaction: either everything is restored or, if any insert
+  /// fails, SQLite rolls back and the old data is untouched. Rows keep
+  /// their ids, so every link between tables stays the same. A backup from
+  /// an older database version gets the same fill-in steps as an upgrade.
+  Future<void> replaceAllData(
+    Map<String, List<Map<String, Object?>>> tables, {
+    required int fromSchema,
+  }) async => (await database).transaction((txn) async {
+    const order = [
+      'trips',
+      'participants',
+      'expenses',
+      'expense_shares',
+      'itinerary',
+      'packing_items',
+      'bookings',
+    ];
+    for (final table in order.reversed) {
+      await txn.delete(table);
+    }
+    for (final table in order) {
+      for (final row in tables[table] ?? const <Map<String, Object?>>[]) {
+        await txn.insert(
+          table,
+          row,
+          conflictAlgorithm: ConflictAlgorithm.abort,
+        );
+      }
+    }
+    if (fromSchema < 9) await fillEqualShareAmounts(txn);
+    if (fromSchema < 10) await mapLegacyItineraryDates(txn);
+  });
 }

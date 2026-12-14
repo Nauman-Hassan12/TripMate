@@ -8,6 +8,7 @@ import 'screens/expenses_screen.dart';
 import 'screens/fuel_screen.dart';
 import 'screens/itinerary_screen.dart';
 import 'screens/packing_screen.dart';
+import 'screens/settings_screen.dart';
 import 'screens/trip_form_dialog.dart';
 import 'screens/trip_overview_screen.dart';
 import 'screens/trip_report_screen.dart';
@@ -193,6 +194,15 @@ class _TripsHomeState extends State<TripsHome> {
       if (!mounted) return;
       showMessage(context, 'Could not delete trip: $e');
     }
+  }
+
+  /// Settings (backup and restore). Reloads the trips after a restore.
+  Future<void> openSettings() async {
+    final restored = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => const SettingsScreen()),
+    );
+    if (restored == true) await load();
   }
 
   void openItinerary(Trip t) => Navigator.push(
@@ -431,7 +441,16 @@ class _TripsHomeState extends State<TripsHome> {
   Widget build(BuildContext context) {
     final totalBudget = trips.fold<double>(0, (a, t) => a + t.budget);
     return Scaffold(
-      appBar: AppBar(title: const Text('TripMate')),
+      appBar: AppBar(
+        title: const Text('TripMate'),
+        actions: [
+          IconButton(
+            tooltip: 'Settings',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: openSettings,
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => openTripForm(),
         icon: const Icon(Icons.add),
