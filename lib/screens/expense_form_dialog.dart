@@ -183,11 +183,17 @@ class _ExpenseFormDialogState extends State<ExpenseFormDialog> {
     return [
       DropdownButtonFormField<int?>(
         initialValue: _paidBy,
+        // Fill the dialog's width; long names end with "…" instead of
+        // pushing the field off a small screen.
+        isExpanded: true,
         decoration: const InputDecoration(labelText: 'Paid by'),
         items: [
           const DropdownMenuItem(value: null, child: Text('Not split')),
           for (final p in widget.people)
-            DropdownMenuItem(value: p.id, child: Text(p.name)),
+            DropdownMenuItem(
+              value: p.id,
+              child: Text(p.name, overflow: TextOverflow.ellipsis),
+            ),
         ],
         onChanged: (v) => setState(() => _paidBy = v),
       ),
@@ -356,6 +362,7 @@ class _ExpenseFormDialogState extends State<ExpenseFormDialog> {
             ),
             DropdownButtonFormField<String>(
               initialValue: _category,
+              isExpanded: true,
               decoration: const InputDecoration(labelText: 'Category'),
               items: [
                 for (final c in _categories)
