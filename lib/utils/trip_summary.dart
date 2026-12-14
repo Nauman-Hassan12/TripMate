@@ -4,6 +4,7 @@ import '../models/itinerary_item.dart';
 import '../models/packing_item.dart';
 import '../models/participant.dart';
 import '../models/trip.dart';
+import 'settlement.dart';
 import 'trip_helpers.dart';
 
 /// Number of days a trip lasts, counting both the first and last day
@@ -48,6 +49,10 @@ class TripSummary {
   /// The first booking that has a date (bookings are sorted by date).
   final Booking? firstBooking;
 
+  /// Payments needed to settle the group (0 = settled), or null when no
+  /// expense is split. Uses the same settle-up as the Balances screen.
+  final int? settlePayments;
+
   const TripSummary({
     required this.days,
     required this.budget,
@@ -61,6 +66,7 @@ class TripSummary {
     required this.packingTotal,
     required this.bookings,
     this.firstBooking,
+    this.settlePayments,
   });
 
   double get remaining => budget - spent;
@@ -97,6 +103,7 @@ class TripSummary {
           final byAmount = b.amount.compareTo(a.amount);
           return byAmount != 0 ? byAmount : a.category.compareTo(b.category);
         });
+    final split = expenses.where((e) => e.isSplit).toList();
     final dated = [...bookings.where((b) => b.date.isNotEmpty)]
       ..sort(compareBookings);
     return TripSummary(
@@ -112,6 +119,9 @@ class TripSummary {
       packingTotal: packing.length,
       bookings: bookings.length,
       firstBooking: dated.isEmpty ? null : dated.first,
+      settlePayments: split.isEmpty
+          ? null
+          : settleUp(computeBalances(people, split)).length,
     );
   }
 }

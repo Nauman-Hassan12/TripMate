@@ -5,12 +5,14 @@ import '../models/trip.dart';
 import '../utils/trip_helpers.dart';
 import '../utils/trip_summary.dart';
 import '../widgets/trip_scene.dart';
+import 'balances_screen.dart';
 import 'bookings_screen.dart';
 import 'expenses_screen.dart';
 import 'fuel_screen.dart';
 import 'itinerary_screen.dart';
 import 'packing_screen.dart';
 import 'participants_screen.dart';
+import 'trip_report_screen.dart';
 import '../widgets/animations.dart';
 
 /// One page for a trip: its dates, budget, spending by category, and a
@@ -76,6 +78,13 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
           expandedHeight: MediaQuery.sizeOf(context).height < 500 ? 120 : 200,
           foregroundColor: Colors.white,
           backgroundColor: Theme.of(context).colorScheme.primary,
+          actions: [
+            IconButton(
+              tooltip: 'Generate trip report',
+              icon: const Icon(Icons.picture_as_pdf_outlined),
+              onPressed: () => open(TripReportScreen(trip: trip)),
+            ),
+          ],
           flexibleSpace: FlexibleSpaceBar(
             expandedTitleScale: 1.25,
             titlePadding: const EdgeInsetsDirectional.only(
@@ -113,6 +122,7 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
                   budgetCard(summary!),
                   if (summary!.byCategory.isNotEmpty) categoryCard(summary!),
                   sectionsCard(summary!),
+                  reportCard(),
                 ];
                 // Wide screen (phone sideways, tablet): two columns.
                 if (box.crossAxisExtent >= 700) {
@@ -144,6 +154,20 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
             ),
           ),
       ],
+    ),
+  );
+
+  /// A clear button for the PDF report, at the top of the overview.
+  Widget reportCard() => Card(
+    color: Theme.of(context).colorScheme.primaryContainer,
+    child: ListTile(
+      leading: const Icon(Icons.picture_as_pdf_outlined),
+      title: const Text('Generate Trip Report'),
+      subtitle: const Text(
+        'PDF of budget, expenses, balances, plan and bookings',
+      ),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => open(TripReportScreen(trip: trip)),
     ),
   );
 
@@ -326,6 +350,11 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
                 : plural(s.people, 'person', 'people'),
             ParticipantsScreen(tripId: trip.id!, tripName: trip.name),
           ),
+          sectionTile(Icons.balance, 'Balances', switch (s.settlePayments) {
+            null => 'No split expenses yet',
+            0 => 'Everyone is settled up',
+            final n => '${plural(n, 'payment')} to settle up',
+          }, BalancesScreen(tripId: trip.id!, tripName: trip.name)),
           sectionTile(
             Icons.luggage_outlined,
             'Packing',

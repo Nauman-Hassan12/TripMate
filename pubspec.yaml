@@ -38,6 +38,9 @@ dependencies:
   path: ^1.9.1
   intl: ^0.20.3
   image_picker: ^1.1.2 # choose a trip cover photo from the gallery
+  pdf: ^3.13.1 # builds the PDF trip report
+  printing: ^5.15.1 # previews, prints and shares the report
+  file_picker: ^13.6.1 # save files and choose a backup (system file picker)
 
 dev_dependencies:
   flutter_test:
@@ -61,6 +64,12 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  # Fonts embedded in the PDF trip report (Roboto, Apache 2.0 licence),
+  # so it prints the same on every phone without the internet.
+  assets:
+    - assets/fonts/Roboto-Regular.ttf
+    - assets/fonts/Roboto-Bold.ttf
 
   # To add assets to your application, add an assets section, like this:
   # assets:

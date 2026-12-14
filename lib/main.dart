@@ -10,6 +10,7 @@ import 'screens/itinerary_screen.dart';
 import 'screens/packing_screen.dart';
 import 'screens/trip_form_dialog.dart';
 import 'screens/trip_overview_screen.dart';
+import 'screens/trip_report_screen.dart';
 import 'utils/itinerary_dates.dart';
 import 'utils/photo_store.dart';
 import 'utils/trip_helpers.dart';
@@ -267,12 +268,19 @@ class _TripsHomeState extends State<TripsHome> {
     onSelected: (v) {
       if (v == 'bookings') openBookings(t);
       if (v == 'fuel') openFuel(t);
+      if (v == 'report') {
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => TripReportScreen(trip: t)),
+        );
+      }
       if (v == 'edit') openTripForm(t);
       if (v == 'delete') confirmDelete(t);
     },
     itemBuilder: (_) => const [
       PopupMenuItem(value: 'bookings', child: Text('Bookings')),
       PopupMenuItem(value: 'fuel', child: Text('Fuel estimator')),
+      PopupMenuItem(value: 'report', child: Text('Trip report (PDF)')),
       PopupMenuItem(value: 'edit', child: Text('Edit trip')),
       PopupMenuItem(value: 'delete', child: Text('Delete trip')),
     ],
