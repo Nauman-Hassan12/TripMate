@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -89,6 +90,17 @@ const _red = PdfColor.fromInt(0xffc62828);
 
 String _money(double rupees) => 'PKR ${formatMoney(rupees)}';
 String _paisa(int paisa) => _money(toRupees(paisa));
+
+/// Builds the report in a background isolate so the app keeps responding.
+///
+/// This must stay a top-level function: a closure written inside a widget's
+/// State would also capture that State (and through it the whole app),
+/// which cannot be sent to another isolate ("object is unsendable").
+/// Here the closure only holds [data] and [fonts], which are plain data.
+Future<Uint8List> buildTripReportInBackground(
+  TripReportData data,
+  ReportFonts fonts,
+) => Isolate.run(() => buildTripReport(data, fonts));
 
 /// Builds the report. Pure work on the given data (no database or files),
 /// so it can run in a background isolate and be unit tested.

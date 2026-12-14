@@ -1,5 +1,3 @@
-import 'dart:isolate';
-
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -83,7 +81,7 @@ class _TripReportScreenState extends State<TripReportScreen> {
         await rootBundle.load('assets/fonts/Roboto-Bold.ttf'),
       );
       final bytes = TripReportScreen.buildInBackground
-          ? await Isolate.run(() => buildTripReport(latest, fonts))
+          ? await buildTripReportInBackground(latest, fonts)
           : await buildTripReport(latest, fonts);
       if (!mounted) return;
       setState(() {
@@ -95,7 +93,8 @@ class _TripReportScreenState extends State<TripReportScreen> {
       if (!mounted) return;
       setState(() {
         working = false;
-        error = 'Could not create the report.\n$e';
+        // Only the first line: some errors are very long.
+        error = 'Could not create the report.\n${'$e'.split('\n').first}';
       });
     }
   }
@@ -269,7 +268,7 @@ class _TripReportScreenState extends State<TripReportScreen> {
           )
         : error != null
         ? Center(
-            child: Padding(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.all(24),
               child: Column(
                 mainAxisSize: MainAxisSize.min,

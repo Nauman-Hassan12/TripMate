@@ -367,6 +367,33 @@ void main() {
       expect(find.text('Report saved'), findsOneWidget);
       expect(looksLikePdf(actions.savedBytes!), isTrue);
     });
+
+    // On a phone the PDF is built in a background isolate. Everything sent
+    // there must be plain data; this runs that real path once.
+    testWidgets('builds in a real background isolate', (tester) async {
+      TripReportScreen.buildInBackground = true;
+      addTearDown(() => TripReportScreen.buildInBackground = false);
+      late Trip trip;
+      await tester.runAsync(() async {
+        await TripDatabase.instance.add(hunza);
+        trip = (await TripDatabase.instance.getTrips()).single;
+      });
+      await tester.pumpWidget(MaterialApp(home: TripReportScreen(trip: trip)));
+      for (
+        var i = 0;
+        i < 100 &&
+            find.text('Preview').evaluate().isEmpty &&
+            find.text('Try again').evaluate().isEmpty;
+        i++
+      ) {
+        await tester.runAsync(
+          () => Future.delayed(const Duration(milliseconds: 100)),
+        );
+        await tester.pump();
+      }
+      expect(find.text('Try again'), findsNothing);
+      expect(find.text('Preview'), findsOneWidget);
+    });
   });
 }
 
