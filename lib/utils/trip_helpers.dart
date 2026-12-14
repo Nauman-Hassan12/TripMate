@@ -113,3 +113,7 @@ String? validateEndDate(DateTime? start, DateTime? end) {
   }
   return null;
 }
+
+/// "1 trip", "3 trips"; [many] is for irregular words ("person", "people").
+String plural(int n, String one, [String? many]) =>
+    '$n ${n == 1 ? one : (many ?? '${one}s')}';

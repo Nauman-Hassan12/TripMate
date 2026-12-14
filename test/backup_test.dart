@@ -16,6 +16,7 @@ import 'package:tripmate/models/trip.dart';
 import 'package:tripmate/models/booking.dart';
 import 'package:tripmate/screens/settings_screen.dart';
 import 'package:tripmate/utils/backup_service.dart';
+import 'package:tripmate/utils/trip_helpers.dart';
 import 'package:tripmate/utils/photo_store.dart';
 import 'package:tripmate/utils/settlement.dart';
 
@@ -598,6 +599,14 @@ void main() {
       expect(e.shareAmounts, {1: 10000});
       expect((await store.getItems(1)).single.date, '2026-12-24');
     });
+  });
+
+  test('counts read naturally: "1 trip", "2 trips", "1 person"', () {
+    expect(plural(1, 'trip'), '1 trip');
+    expect(plural(2, 'trip'), '2 trips');
+    expect(plural(0, 'photo'), '0 photos');
+    expect(plural(1, 'person', 'people'), '1 person');
+    expect(plural(3, 'activity', 'activities'), '3 activities');
   });
 
   group('last backup info', () {

@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../database/trip_database.dart';
 import '../utils/backup_service.dart';
+import '../utils/trip_helpers.dart';
 import '../widgets/feedback.dart';
 
 /// The phone's own share, save and open screens. Replaceable in tests.
@@ -120,7 +121,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         title: const Text('Backup ready'),
         content: Text(
           '${backup.fileName}\n${sizeText(backup.bytes.length)} · '
-          '${s.trips} trips · ${s.expenses} expenses · ${s.photos} photos'
+          '${plural(s.trips, 'trip')} · ${plural(s.expenses, 'expense')} · '
+          '${plural(s.photos, 'photo')}'
           '${backup.missingPhotos > 0 ? '\n\n${backup.missingPhotos} photo file(s) were missing on the phone; those trips will show the landscape.' : ''}'
           '\n\nSave it somewhere safe, such as Google Drive or another device.',
         ),
@@ -222,9 +224,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 Text('Made on ${when(s.createdAt)}'),
                 const SizedBox(height: 8),
                 Text(
-                  '${s.trips} trips · ${s.expenses} expenses · ${s.people} people\n'
-                  '${s.activities} activities · ${s.bookings} bookings · '
-                  '${s.packingItems} packing items · ${s.photos} photos',
+                  '${plural(s.trips, 'trip')} · '
+                  '${plural(s.expenses, 'expense')} · '
+                  '${plural(s.people, 'person', 'people')}\n'
+                  '${plural(s.activities, 'activity', 'activities')} · '
+                  '${plural(s.bookings, 'booking')} · '
+                  '${plural(s.packingItems, 'packing item')} · '
+                  '${plural(s.photos, 'photo')}',
                 ),
                 const SizedBox(height: 16),
                 Text(
@@ -292,7 +298,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ? 'No backup created yet.'
               : '${when(info.date)}\n${info.fileName} · '
                     '${sizeText(info.sizeBytes)}\n'
-                    '${info.trips} trips · ${info.expenses} expenses',
+                    '${plural(info.trips, 'trip')} · '
+                    '${plural(info.expenses, 'expense')}',
         ),
         isThreeLine: info != null,
       ),

@@ -314,10 +314,6 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
     onTap: () => open(screen),
   );
 
-  /// "1 booking", "3 bookings"; [many] is for irregular words.
-  String plural(int n, String one, [String? many]) =>
-      '$n ${n == 1 ? one : (many ?? '${one}s')}';
-
   Widget sectionsCard(TripSummary s) {
     final first = s.firstBooking;
     return Card(
