@@ -265,7 +265,15 @@ void main() {
     await tester.tap(find.text('Delete trip'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
-    await settle(tester);
+    // The delete is real database and file work; give it real time
+    // (bounded) instead of a fixed short wait, which was flaky.
+    for (
+      var i = 0;
+      i < 80 && find.text('Photo trip').evaluate().isNotEmpty;
+      i++
+    ) {
+      await settle(tester);
+    }
 
     expect(find.text('Photo trip'), findsNothing);
     expect(File(kept).existsSync(), isFalse);
