@@ -444,7 +444,7 @@ All animations run once and stop, so they don't drain the battery.
 
 ## 7. Testing
 
-**TESTCOUNT automated tests** run on a computer using a real SQLite database (`flutter test`), plus `flutter analyze` with no issues. They cover:
+**188 automated tests** run on a computer using a real SQLite database (`flutter test`), plus `flutter analyze` with no issues. They cover:
 - Every validation rule and formatting function (money, dates, times).
 - Every form dialog: valid input, invalid input, editing.
 - **Database upgrades from every older version (v1–v10) to v11**, checking that data is kept and that fresh and upgraded databases match (built from frozen copies of each old schema).
