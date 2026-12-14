@@ -500,6 +500,68 @@ void main() {
       },
     );
 
+    test(
+      'if data changed outside the transaction, the safety copy is put back',
+      () async {
+        await addSampleData();
+        final before = await snapshot();
+        final good = checkBackup(zipJson(validJson()));
+        // A failure the transaction cannot undo: rows are deleted directly,
+        // then the restore step throws.
+        await expectLater(
+          restoreBackup(
+            store,
+            good,
+            replaceForTesting: (_, _) async {
+              final raw = await store.database;
+              await raw.delete('expense_shares');
+              await raw.delete('expenses');
+              throw StateError('disk full');
+            },
+          ),
+          throwsA(
+            isA<BackupException>().having(
+              (e) => e.message,
+              'message',
+              allOf(contains('nothing was changed'), contains('disk full')),
+            ),
+          ),
+        );
+        expect(await snapshot(), before);
+      },
+    );
+
+    test('a photo that cannot be written stops the restore cleanly', () async {
+      await addSampleData();
+      final before = await snapshot();
+      final j = validJson();
+      final trips = (j['tables'] as Map)['trips'] as List;
+      trips[0] = {
+        ...trips[0] as Map<String, Object?>,
+        'photoPath': 'photos/p.png',
+      };
+      final good = checkBackup(zipJson(j, {'photos/p.png': png}));
+      // Make the photo folder unusable: replace it with a plain file.
+      final folder = Directory(PhotoStore.folderForTesting!);
+      if (folder.existsSync()) folder.deleteSync(recursive: true);
+      File(folder.path).writeAsStringSync('not a folder');
+      addTearDown(() {
+        final f = File(folder.path);
+        if (f.existsSync()) f.deleteSync();
+      });
+      await expectLater(
+        restoreBackup(store, good),
+        throwsA(
+          isA<BackupException>().having(
+            (e) => e.message,
+            'message',
+            contains('nothing was changed'),
+          ),
+        ),
+      );
+      expect(await snapshot(), before);
+    });
+
     test('a backup from an older database version is upgraded', () async {
       final j = validJson();
       j['schemaVersion'] = 8;

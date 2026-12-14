@@ -499,19 +499,38 @@ void _checkLinks(Map<String, List<Map<String, Object?>>> t) {
 
 /// Replaces all TripMate data with a checked backup.
 ///
+/// 0. A temporary safety copy of the current data is kept in memory.
 /// 1. The backup's photos are written to the app's photo folder first,
 ///    under new names.
 /// 2. Every table is emptied and refilled inside ONE database transaction.
 ///    If anything fails, SQLite rolls the whole transaction back, so the
 ///    previous data is still there exactly as it was, and the new photo
-///    files are deleted again.
+///    files are deleted again. The data is then compared with the safety
+///    copy and, if anything differs, the copy is put back.
 /// 3. Only after success are the old trips' photo files removed.
-Future<void> restoreBackup(TripDatabase db, CheckedBackup backup) async {
-  final folder = await PhotoStore.folderPath();
+Future<void> restoreBackup(
+  TripDatabase db,
+  CheckedBackup backup, {
+  @visibleForTesting
+  Future<void> Function(
+    Map<String, List<Map<String, Object?>>> tables,
+    int fromSchema,
+  )?
+  replaceForTesting,
+}) async {
+  final replace =
+      replaceForTesting ??
+      (tables, fromSchema) => db.replaceAllData(tables, fromSchema: fromSchema);
   final oldPhotos = await db.allPhotoPaths();
+  // A temporary safety copy of the current data, taken before anything
+  // changes. SQLite's transaction already undoes a failed restore; this
+  // copy is a second line of defence, used only if the data afterwards
+  // does not match it.
+  final safety = await db.exportAllTables();
   final written = <String>[];
   final newPath = <String, String>{};
   try {
+    final folder = await PhotoStore.folderPath();
     final stamp = DateTime.now().microsecondsSinceEpoch;
     for (final (i, MapEntry(key: ref, value: bytes))
         in backup.photos.entries.indexed) {
@@ -519,9 +538,9 @@ Future<void> restoreBackup(TripDatabase db, CheckedBackup backup) async {
         folder,
         'trip_restored_${stamp}_$i${p.extension(ref)}',
       );
-      await File(path).writeAsBytes(bytes, flush: true);
       written.add(path);
       newPath[ref] = path;
+      await File(path).writeAsBytes(bytes, flush: true);
     }
     final tables = {
       ...backup.tables,
@@ -530,21 +549,38 @@ Future<void> restoreBackup(TripDatabase db, CheckedBackup backup) async {
           {...t, 'photoPath': newPath[t['photoPath']]},
       ],
     };
-    await db.replaceAllData(tables, fromSchema: backup.summary.schemaVersion);
+    await replace(tables, backup.summary.schemaVersion);
   } catch (e) {
     for (final path in written) {
       await PhotoStore.remove(path);
     }
-    if (e is DatabaseException) {
-      throw BackupException(
-        'Restoring failed, so nothing was changed. Your previous data is '
-        'still there. ($e)',
-      );
-    }
-    rethrow;
+    final recovered = await _recover(db, safety);
+    throw BackupException(
+      recovered
+          ? 'Restoring failed, so nothing was changed. Your previous data is '
+                'still there. ($e)'
+          : 'Restoring failed and the previous data could not be put back. '
+                'Restore your most recent backup again. ($e)',
+    );
   }
   for (final old in oldPhotos) {
     if (!written.contains(old)) await PhotoStore.remove(old);
+  }
+}
+
+/// Makes sure the data matches [safety] after a failed restore, putting
+/// the safety copy back if it does not. True when the data is as before.
+Future<bool> _recover(
+  TripDatabase db,
+  Map<String, List<Map<String, Object?>>> safety,
+) async {
+  try {
+    final now = await db.exportAllTables();
+    if (jsonEncode(now) == jsonEncode(safety)) return true;
+    await db.replaceAllData(safety, fromSchema: TripDatabase.schemaVersion);
+    return jsonEncode(await db.exportAllTables()) == jsonEncode(safety);
+  } catch (_) {
+    return false;
   }
 }
 
